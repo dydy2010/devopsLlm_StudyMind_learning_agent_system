@@ -1,0 +1,33 @@
+name: studymind
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+
+  - pip:
+      # UI
+      - streamlit>=1.35
+
+      # LLM + embeddings (both via Ollama, OpenAI-compatible API)
+      - openai>=1.30
+
+      # Vector store
+      - chromadb>=0.5
+
+      # Chunking
+      - langchain-text-splitters>=0.2   # RecursiveCharacterTextSplitter only — no full langchain
+
+      # Web crawling + search (Analyzer pipeline)
+      - firecrawl-py>=1.0        # crawls docs site, returns clean markdown
+      - duckduckgo-search>=6.2   # fallback URL search for unknown topics
+
+      # Data validation + environment
+      - pydantic>=2.7
+      - python-dotenv>=1.0
+
+      # Dev & testing
+      - pytest>=8.2
+      - pytest-asyncio>=0.23
+      - ruff>=0.4
