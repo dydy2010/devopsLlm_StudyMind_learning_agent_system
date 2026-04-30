@@ -6,8 +6,12 @@ User (Streamlit chat)
                    extracts structured fields from the action JSON, updates State,
                    routes to the appropriate agent.
     ├── Analyzer   ← finds docs URL → Firecrawl crawl → chunk → embed → ChromaDB
-    ├── Scheduler  ← LLM generates week-by-week study plan
+    ├── Scheduler  ← queries ChromaDB for doc context → LLM generates grounded plan
     └── Generator  ← embeds query → queries ChromaDB → LLM generates content
+
+Execution order (important):
+  Analyzer ALWAYS runs before Scheduler. The Scheduler queries ChromaDB to ground
+  the study plan in the actual documentation content, not just LLM general knowledge.
 
 Single source of truth:
   - State (state.py) — passed to every agent, persisted as JSON per session
@@ -38,14 +42,13 @@ Read the conversation and emit exactly ONE JSON object describing the next actio
 The user moves through this conversation flow:
 
   1. User names a topic they want to learn      → reply, asking for a deadline
-  2. User gives a deadline                      → "schedule" (Scheduler creates a plan)
-  3. Plan presented for approval                → reply asking for approval
+  2. User gives a deadline                      → "analyze" (crawl docs + create grounded plan)
+  3. Plan presented for approval                → reply, asking for approval
   4. User approves the plan                     → reply, asking which study type they want
                                                    (one of: "summaries", "questions", "flashcards")
-  5. User picks a study_type                    → "analyze" (Analyzer crawls docs into ChromaDB)
-  6. Analyzer finishes                          → reply ("Ready, ask me anything")
-  7. User asks a study question                 → "generate" (Generator answers)
-  8. Loop on questions                          → "generate" or reply
+  5. User picks a study_type                    → "set_study_type" (store choice, signal readiness)
+  6. User asks a study question                 → "generate" (Generator answers)
+  7. Loop on questions                          → "generate" or reply
 
 Emit one of these JSON shapes — nothing else, no prose, no markdown fences:
 
@@ -53,37 +56,47 @@ Emit one of these JSON shapes — nothing else, no prose, no markdown fences:
    Use for greetings, clarifications, asking for missing info, presenting the
    plan for approval, asking for the study_type, or signalling readiness.
 
-{"action": "schedule", "topic": "<topic>", "deadline": "YYYY-MM-DD"}
+{"action": "analyze", "topic": "<topic>", "deadline": "YYYY-MM-DD"}
    Emit ONLY when both a topic and a concrete deadline are present in the
-   conversation and the plan has not yet been generated.
+   conversation. This triggers a doc crawl AND creates a study plan grounded
+   in the actual documentation. Only emit once per topic.
 
-{"action": "analyze", "topic": "<topic>", "study_type": "<summaries|questions|flashcards>"}
-   Emit ONLY after the user has approved the plan AND chosen a study_type.
+{"action": "set_study_type", "study_type": "<summaries|questions|flashcards>"}
+   Emit ONLY after the user has approved the plan AND chosen a study type.
 
 {"action": "generate", "query": "<the user's question, rephrased clearly>"}
-   Emit ONLY after the analyze step has completed (the user is now in study mode).
+   Emit ONLY after set_study_type has been called (the user is in study mode).
 
 Return raw JSON only.
 """
 # TODO: refine with few-shot examples — single-shot prompting may misroute on
-# ambiguous user inputs, especially the step 4 → 5 transition (approval vs
-# study_type selection can be conflated in one user message).
+# ambiguous inputs, especially the approval → study_type transition.
 
 
 def _route(action: dict, state: State) -> str:
     """Update State for the chosen action, then dispatch to the right agent."""
     name = action.get("action")
 
-    if name == "schedule":
+    if name == "analyze":
+        # Step 1: crawl and index the docs
         state["topic"] = action.get("topic", state["topic"])
         state["deadline"] = action.get("deadline", state["deadline"])
-        return schedule(state["topic"], state["deadline"], state)
+        analyze_result = analyze(state["topic"], state)
 
-    if name == "analyze":
-        state["topic"] = action.get("topic", state["topic"])
-        state["study_type"] = action.get("study_type", state["study_type"])
+        # Step 2: create a study plan grounded in the indexed content
+        # Scheduler queries ChromaDB internally — must run after Analyzer
+        plan_result = schedule(state["topic"], state["deadline"], state)
+
+        return f"{analyze_result}\n\n{plan_result}"
+
+    if name == "set_study_type":
+        state["study_type"] = action.get("study_type", "")
         state["plan_approved"] = True
-        return analyze(state["topic"], state)
+        return (
+            f"Great choice! I'll use **{state['study_type']}** as your study format. "
+            f"Ask me anything about {state['topic']} and I'll generate content "
+            "based on the official documentation."
+        )
 
     if name == "generate":
         return generate(action.get("query", ""), state)

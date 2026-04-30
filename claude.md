@@ -9,9 +9,9 @@ AI-powered multi-agent study companion. A user chats with an Orchestrator agent,
 User (Streamlit chat)
         ↓
   Orchestrator          ← routes based on conversation state
-    ├── Analyzer        ← finds docs URL → crawls → chunks → embeds → ChromaDB
+    ├── Analyzer        ← finds docs URL → Firecrawl crawl → chunk → embed → ChromaDB
     ├── Scheduler       ← generates a week-by-week study plan, tracks progress
-    └── Generator       ← queries ChromaDB → generates summaries/questions via LLM
+    └── Generator       ← embeds query → queries ChromaDB → generates content via LLM
 ```
 
 No agent framework (no LangGraph, no CrewAI). Orchestration is a manual Python loop. Agents are plain functions.
@@ -20,54 +20,72 @@ No agent framework (no LangGraph, no CrewAI). Orchestration is a manual Python l
 | Concern | Choice | Reason |
 |---|---|---|
 | UI | Streamlit | Native chat components, pure Python, fast to build |
-| LLM | Ollama (local) default, OpenAI-compatible fallback | Single `openai` Python client works with both — switch via `.env` only |
-| LLM model | qwen3:30b (default) | Good instruction following, fits local hardware |
-| Embeddings | nomic-embed-text via Ollama | Better quality than sentence-transformers, keeps everything in one tool |
+| LLM | Ollama (local) default, any OpenAI-compatible provider via `.env` | Single `openai` Python client works with all — switch via `.env` only |
+| LLM model | `qwen3:14b` (Ollama) or `gemini-2.0-flash` (Gemini free tier) | Configure in `.env` |
+| Embeddings | `nomic-embed-text` via Ollama | Better quality than sentence-transformers, keeps everything in one tool |
 | Orchestration | Manual Python loop | Simple enough for 4 agents, easier to debug than a framework |
 | Vector store | ChromaDB | Simple setup, no external service needed |
 | Web crawling | Firecrawl (self-hosted) | Handles JS-rendered pages, returns clean markdown, no per-request cost |
 | URL discovery | KNOWN_DOCS map + DuckDuckGo fallback | Reliable for known topics, extensible for unknown ones |
+| Chunking | `langchain-text-splitters` `RecursiveCharacterTextSplitter` | Markdown-aware section boundaries |
 | Env management | conda / mamba | Cross-platform, handles non-Python deps |
 
 ## Shared state schema
 Every agent reads from and writes to a single state dict per session:
 
 ```python
+class ChatMessage(TypedDict):
+    role: Literal["user", "assistant", "system"]
+    content: str
+
 class State(TypedDict):
-    topic: str            # e.g. "numpy" — extracted by Orchestrator from user input
-    deadline: str         # ISO date string — set by Orchestrator from user input
-    study_type: str       # "summaries" | "questions" | "flashcards"
+    topic: str            # set by Orchestrator from "schedule" or "analyze" action
+    deadline: str         # ISO date string — set by Orchestrator from "schedule" action
+    study_type: str       # "summaries" | "questions" | "flashcards" — set after user picks
+    plan_approved: bool   # flipped to True by Orchestrator on "analyze" action
     plan: dict            # week-by-week plan — filled by Scheduler
-    history: list[dict]   # full conversation history [{"role": ..., "content": ...}]
+    history: list[ChatMessage]  # full conversation history, appended by Orchestrator
     progress: dict        # completed topics, scores — updated by Scheduler/Tracker
 ```
 
-Chunks are never stored in state — the Analyzer writes them to ChromaDB permanently and the Generator queries ChromaDB directly at call time.
-
-In Streamlit, state lives in `st.session_state`.
+Chunks are **never** stored in State — the Analyzer writes them to ChromaDB permanently and the Generator queries ChromaDB directly at call time using `query_embeddings=` (never `query_texts=`).
 
 ## Orchestrator routing
-The Orchestrator calls the LLM with a system prompt that instructs it to return a JSON action:
+The Orchestrator calls the LLM with a system prompt instructing it to return one JSON action. It then updates State and routes to the correct agent **before** calling it.
 
 ```json
-{"action": "analyze", "topic": "numpy"}
-{"action": "schedule", "topic": "numpy", "deadline": "2026-06-01"}
-{"action": "generate", "query": "what is a numpy array?"}
 {"action": "reply", "message": "..."}
+{"action": "analyze", "topic": "numpy", "deadline": "2026-06-01"}
+{"action": "set_study_type", "study_type": "summaries"}
+{"action": "generate", "query": "what is a numpy array?"}
 ```
 
-The Orchestrator parses this JSON and calls the appropriate agent function.
+**Important:** `analyze` chains directly into `schedule` inside `_route()`. The Scheduler runs immediately after the Analyzer so it can query ChromaDB for real doc content before creating the plan.
+
+## Conversation flow
+```
+User names topic           → reply (ask for deadline)
+User gives deadline        → analyze (Analyzer crawls docs → Scheduler creates grounded plan)
+Plan presented             → reply (ask for approval)
+User approves              → reply (ask for study_type)
+User picks study_type      → set_study_type (store choice, signal readiness)
+User asks question         → generate (Generator answers)
+```
+
+## Why Analyzer runs before Scheduler
+The Scheduler queries ChromaDB for high-level overview chunks and passes them to the LLM as context. This grounds the study plan in what the docs **actually cover**, not just what the LLM generally knows about the topic. Without this, the plan may include topics absent from the docs or miss important sections.
 
 ## Analyzer pipeline
-Triggered mid-conversation once the Orchestrator has extracted the topic. Runs once per topic — results persist in ChromaDB so subsequent users skip the crawl.
+Triggered when both topic and deadline are known. Runs once per topic — results persist in ChromaDB.
 
 ```
-1. Check ChromaDB — if topic collection exists, skip to done
+1. Check ChromaDB — if topic collection exists, return early
 2. URL discovery — look up KNOWN_DOCS map, fall back to DuckDuckGo search
 3. Firecrawl — crawl the docs site (max 50 pages), returns clean markdown per page
-4. Chunk — split markdown into ~500 token chunks
-5. Embed — nomic-embed-text via Ollama converts each chunk to a vector
-6. Store — ChromaDB stores vectors + raw text in a collection named after the topic
+4. Chunk — RecursiveCharacterTextSplitter with markdown-aware separators (~500 tokens)
+5. Embed — nomic-embed-text via Ollama in batches (never per-chunk)
+6. Store — ChromaDB with embedding_function=None (explicit embeddings always)
+7. Export — data/{topic}_chunks.json for teammate fixture sharing
 ```
 
 Known docs map (extend as needed):
@@ -81,40 +99,49 @@ KNOWN_DOCS = {
 
 ## Project structure
 ```
-studymind/
+Group-2/
 ├── app.py                      # Streamlit entry point + chat UI
-├── orchestrator.py             # main routing loop
-├── state.py                    # State TypedDict definition
-├── config.py                   # Ollama URL, model names, ChromaDB path, Firecrawl URL
+├── orchestrator.py             # main routing loop + LLM-based action router
+├── state.py                    # State + ChatMessage TypedDicts, empty_state()
+├── config.py                   # env loading, llm + chroma_client singletons, logging
 ├── agents/
 │   ├── __init__.py
 │   ├── analyzer.py             # URL discovery → Firecrawl → chunk → embed → ChromaDB
-│   ├── scheduler.py            # study plan generation + progress tracking
+│   ├── scheduler.py            # LLM study plan generation
 │   └── generator.py            # ChromaDB retrieval + LLM generation
+├── utils/
+│   ├── __init__.py
+│   ├── chunking.py             # chunk_markdown() with markdown-aware separators
+│   ├── embeddings.py           # embed_batch() — batched calls, never per-chunk
+│   └── chroma.py               # get_or_create_collection(), collection_exists()
 ├── scripts/
-│   ├── seed_db.py              # run Analyzer + export chunks to data/{topic}_chunks.json
-│   └── load_fixtures.py        # load data/{topic}_chunks.json into local ChromaDB
-├── data/
-│   └── numpy_chunks.json       # committed pre-chunked fixture (no vectors)
+│   ├── seed_db.py              # run Analyzer + export data/{topic}_chunks.json
+│   └── load_fixtures.py        # load fixture into local ChromaDB without Firecrawl
+├── data/                       # committed fixtures (no vectors)
 ├── sessions/                   # gitignored — one JSON file per user session
+├── tests/
+│   └── test_orchestrator.py
 ├── environment.yml
 ├── .env.example
-└── tests/
-    └── test_orchestrator.py
+└── .env                        # gitignored — each teammate has their own
 ```
 
 ## Running locally
+
 ```bash
-# 1. Install Python dependencies
-mamba env create -f environment.yml
+# 1. Create and activate the environment
+mamba env create -f environment.yml   # or: conda env create -f environment.yml
 conda activate studymind
 
-# 2. Start Ollama and pull required models
-ollama pull qwen3:30b        # LLM
-ollama pull nomic-embed-text  # embeddings
-ollama serve
+# 2a. Local LLM via Ollama
+ollama pull qwen3:14b
+ollama pull nomic-embed-text
+# Ollama runs as a background service on Windows — no need to run ollama serve manually
 
-# 3. Start Firecrawl (self-hosted)
+# 2b. OR use Gemini free tier (no GPU needed)
+# Set LLM_BASE_URL, LLM_MODEL, LLM_API_KEY in .env (see below)
+
+# 3. Start Firecrawl (only needed when Analyzer runs)
 # see https://github.com/mendableai/firecrawl for docker-compose setup
 docker-compose -f firecrawl/docker-compose.yaml up -d
 
@@ -123,82 +150,43 @@ streamlit run app.py
 ```
 
 ## LLM client — defined once in config.py
-A single shared `openai.OpenAI` client is instantiated in `config.py` and imported by every agent. Switching providers requires only `.env` changes — no code changes anywhere else.
+A single `openai.OpenAI` client (`llm`) and a single `chromadb.PersistentClient` (`chroma_client`) are instantiated in `config.py` and imported by every agent. Never instantiate these elsewhere.
 
-```python
-# config.py
-from openai import OpenAI
-from dotenv import load_dotenv
-import os
+**Switching providers — change `.env` only, zero code changes:**
+```bash
+# Ollama local
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=qwen3:14b
+LLM_API_KEY=local
 
-load_dotenv()
+# Gemini free tier
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+LLM_MODEL=gemini-2.0-flash
+LLM_API_KEY=your-google-api-key
 
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
-LLM_MODEL    = os.getenv("LLM_MODEL", "qwen3:30b")
-EMBED_MODEL  = os.getenv("EMBED_MODEL", "nomic-embed-text")
-
-llm = OpenAI(base_url=LLM_BASE_URL, api_key=os.getenv("LLM_API_KEY", "local"))
-```
-
-Every agent imports:
-```python
-from config import llm, LLM_MODEL
-response = llm.chat.completions.create(model=LLM_MODEL, messages=[...])
-```
-
-**Switching to OpenAI cloud — change `.env` only:**
-```
+# OpenAI
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_MODEL=gpt-4o-mini
 LLM_API_KEY=sk-...
 ```
 
-## Environment variables (.env)
-```
-# LLM (default: Ollama local)
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_MODEL=qwen3:30b
-LLM_API_KEY=local
-EMBED_MODEL=nomic-embed-text
-
-# Vector store
-CHROMA_PATH=./chroma_db
-
-# Firecrawl (self-hosted)
-FIRECRAWL_API_URL=http://localhost:3002
-FIRECRAWL_API_KEY=local
-```
+## ChromaDB invariants
+- All collection access goes through `utils/chroma.py` helpers
+- Collections always created with `embedding_function=None`
+- Always pass `embeddings=` to `collection.add()` — never omit it
+- Always pass `query_embeddings=` to `collection.query()` — never use `query_texts=`
+- Collection name = `topic.lower()`
 
 ## Session persistence
-State is saved to a JSON file per session so users can return and continue where they left off. The file is written after every agent action and loaded on app startup.
-
-```
-sessions/
-└── {session_id}.json    # serialized State dict
-```
+State is saved to `sessions/{session_id}.json` after every turn. Session ID is stored in the URL via `st.query_params["sid"]` so page refreshes resume the same session.
 
 ## Sharing the vector database between teammates
-`chroma_db/` is gitignored. Instead, the Analyzer exports raw text chunks to a committed JSON fixture file after crawling. Teammates load this fixture locally to build their ChromaDB without needing to run Firecrawl or access the internet.
+`chroma_db/` is gitignored. The Analyzer exports raw text chunks (no vectors) to `data/{topic}_chunks.json` after crawling. Teammates embed locally and load into their own ChromaDB.
 
-**Fixture format** (`data/{topic}_chunks.json`):
-```json
-[
-  {
-    "topic": "numpy",
-    "source_url": "https://numpy.org/doc/stable/...",
-    "chunk_id": "numpy_001",
-    "text": "raw chunk text..."
-  }
-]
-```
-
-No vectors are stored in the JSON — they are always re-generated locally by `nomic-embed-text`. File size is ~10MB per topic, safe to commit.
-
-**Workflow:**
 ```bash
-# Teammate A (runs Analyzer, exports fixture)
+# Teammate A — runs Analyzer, commits the fixture
 python scripts/seed_db.py --topic numpy
 
-# Teammate B (loads fixture into local ChromaDB, skips crawl)
+# Teammate B — skips crawl, loads fixture locally
 python scripts/load_fixtures.py --topic numpy
 ```
