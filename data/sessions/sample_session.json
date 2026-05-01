@@ -1,0 +1,11 @@
+{
+  "framework": "PyTorch",
+  "target_level": "beginner",
+  "deadline": "2025-08-01",
+  "topics_covered": ["nn.Module", "Tensor"],
+  "performance": {
+    "nn.Module": { "topic": "nn.Module", "attempts": 3, "correct": 2 },
+    "Tensor":    { "topic": "Tensor",    "attempts": 2, "correct": 1 }
+  },
+  "conversation_history": []
+}
