@@ -12,6 +12,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Config class that compile reading all the necessary settings
+    from the environement.
+    """
+
     model_config = SettingsConfigDict(
         env_file=".env.dev",
         env_file_encoding="utf-8",
@@ -19,8 +23,10 @@ class Settings(BaseSettings):
     )
 
     # LLM
-    anthropic_api_key: str = Field(..., description="Anthropic API key")
+    anthropic_api_key: str | None = Field(None, description="Anthropic API key (optional)")
     openai_api_key: str | None = Field(None, description="OpenAI API key (optional)")
+    ollama_api_key: str | None = Field(None, description="Ollama Coud API key (optional)")
+    gemini_api_key: str | None = Field(None, description="Google API key (optional)")
     llm_model: str = "claude-sonnet-4-20250514"
     embedding_model: str = "text-embedding-3-small"
 
