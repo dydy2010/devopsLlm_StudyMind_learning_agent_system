@@ -19,3 +19,8 @@ class LLMError(StudyMindError):
 
 class SessionError(StudyMindError):
     """Raised on invalid session state transitions."""
+
+
+class UnsupportedProviderError(StudyMindError):
+    """Raise when the provider chosen is not supported.
+    See `studymind.core.llm_client.Provider` for possibilities."""
