@@ -3,19 +3,24 @@ LLM Client wrapper — SM-003
 Owner: Robin Girardin
 """
 
+# TODO: Small tests
+# TODO: Update documentation
+
+import json
+
 import anthropic
 from google import genai
 from google.genai import types
 import openai
 from studymind.core.config import settings
 from studymind.core.exceptions import LLMError, UnsupportedProviderError
-from typing import Literal, TypeAlias, Generator
+from typing import Literal, TypeAlias, Generator, Any
 from ollama import Client
 
 Provider: TypeAlias = Literal["openai", "anthropic", "ollama-local", "ollama-cloud", "google"]
 
 
-def google_build_contents(messages: list[dict[str, str]]) -> list[types.Content]:
+def _google_build_contents(messages: list[dict[str, str]]) -> list[types.Content]:
     """Convert common message format to Google GenAI content types.
 
     Args:
@@ -40,6 +45,33 @@ def google_build_contents(messages: list[dict[str, str]]) -> list[types.Content]
         )
 
     return contents
+
+
+def _google_convert_tools(tools: list[dict]) -> list[types.Tool]:
+    """Helper function to convert OpenAI tools to
+    Gemini Developer API format."""
+    declarations = [
+        types.FunctionDeclaration(
+            name=t["function"]["name"],
+            description=t["function"]["description"],
+            parameters=_convert_json_schema_to_google(t["function"].get("parameters")),
+        )
+        for t in tools
+    ]
+    return [types.Tool(function_declarations=declarations)]
+
+
+def _google_extract_tool_calls(parts) -> Generator[dict, None, None]:
+    """Reusable function to extract tool calls."""
+    for part in parts:
+        fc = part.function_call
+        if fc:
+            yield {
+                "type": "tool_call",
+                "id": getattr(fc, "id", "") or "",
+                "name": fc.name,
+                "arguments": json.dumps(fc.args) if isinstance(fc.args, dict) else str(fc.args),
+            }
 
 
 class StudyMindLLMClient:
@@ -72,30 +104,41 @@ class StudyMindLLMClient:
         self.ollama_local_client = self._ollama_client(host="local")
         self.google_client = self._google_client()
 
-    def chat(self, messages, stream=True) -> Generator[str, None, None]:
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        stream: bool = True,
+        tools: list[dict] | None = None,
+    ) -> Generator[str | dict[str, Any], None, None]:
         """Route chat messages to the configured provider.
 
         Args:
             messages: A list of message dictionaries with "role" and "content".
             stream: Whether to stream the response token by token.
+            tools: Optional list of tool definitions in OpenAI-compatible format.
+                When provided, the client yields structured dictionaries
+                instead of plain strings.
 
         Yields:
-            Text chunks from the model response.
+            Text chunks from the model response when ``tools`` is *None*.
+            When ``tools`` is provided, yields dictionaries:
+            ``{"type": "text", "content": "..."}`` or
+            ``{"type": "tool_call", "id": "...", "name": "...", "arguments": "..."}``.
 
         Raises:
             UnsupportedProviderError: If the configured provider is not
                 recognised.
         """
         if self.provider == "anthropic":
-            yield from self._anthropic_chat(messages, stream=stream)
+            yield from self._anthropic_chat(messages, stream=stream, tools=tools)
         elif self.provider == "openai":
-            yield from self._openai_chat(messages, stream=stream)
+            yield from self._openai_chat(messages, stream=stream, tools=tools)
         elif self.provider == "ollama-cloud":
-            yield from self._ollama_chat(messages, host="cloud", stream=stream)
+            yield from self._ollama_chat(messages, host="cloud", stream=stream, tools=tools)
         elif self.provider == "ollama-local":
-            yield from self._ollama_chat(messages, host="local", stream=stream)
+            yield from self._ollama_chat(messages, host="local", stream=stream, tools=tools)
         elif self.provider == "google":
-            yield from self._google_chat(messages, stream=stream)
+            yield from self._google_chat(messages, stream=stream, tools=tools)
         else:
             raise UnsupportedProviderError()
 
@@ -104,101 +147,207 @@ class StudyMindLLMClient:
         messages: list[dict[str, str]],
         host: Literal["local", "cloud"],
         stream: bool = True,
-    ) -> Generator[str, None, None]:
+        tools: list[dict] | None = None,
+    ) -> Generator[str | dict[str, Any], None, None]:
         """Stream or fetch a chat completion from an Ollama host.
+        Support tool calling.
 
         Args:
             messages: A list of message dictionaries with "role" and "content".
             host: Which Ollama deployment to target ("local" or "cloud").
             stream: Whether to stream the response.
+            tools: Optional list of tool definitions in OpenAI-compatible format.
 
         Yields:
-            Text chunks when streaming, or the full response text otherwise.
+            Text chunks when streaming (plain strings if ``tools`` is *None*),
+            or structured dictionaries when tools are provided.
+            For non-streaming, yields the full response text or structured
+            dictionaries.
 
         Raises:
             ValueError: If ``host`` is not "local" or "cloud".
         """
-        if host == "local":
-            response = self.ollama_local_client.chat(self.model, messages=messages, stream=stream)
-            if stream:
-                for part in response:
-                    yield part.message.content
-            else:
-                yield response.message.content
-        elif host == "cloud":
-            response = self.ollama_cloud_client.chat(self.model, messages=messages, stream=stream)
-            if stream:
-                for part in response:
-                    yield part.message.content
-            else:
-                yield response.message.content
-        else:
+        if host not in ("local", "cloud"):
             raise ValueError("Host must be either 'local' or 'cloud'")
+
+        client = self.ollama_local_client if host == "local" else self.ollama_cloud_client
+        kwargs = {"model": self.model, "messages": messages, "stream": stream}
+        if tools:
+            kwargs["tools"] = tools
+
+        response = client.chat(**kwargs)
+
+        # Normalise: wrap non-streaming response in an iterable so the
+        # loop below handles both cases identically.
+        parts = response if stream else [response]
+
+        for part in parts:
+            msg = part.message
+
+            if msg.content:
+                yield msg.content if not tools else {"type": "text", "content": msg.content}
+
+            if tools and msg.tool_calls:
+                for tc in msg.tool_calls:
+                    args = tc.function.arguments
+                    yield {
+                        "type": "tool_call",
+                        "id": getattr(tc, "id", None) or f"{tc.function.name}_{id(tc)}",
+                        "name": tc.function.name,
+                        "arguments": args,
+                    }
 
     def _anthropic_chat(
         self,
         messages: list[dict[str, str]],
         max_tokens: int = 2048,
         stream: bool = True,
-    ) -> Generator[str, None, None]:
+        tools: list[dict] | None = None,
+    ) -> Generator[str | dict[str, Any], None, None]:
         """Stream or fetch a chat completion from Anthropic.
 
         Args:
             messages: A list of message dictionaries with "role" and "content".
             max_tokens: Maximum number of tokens to generate.
             stream: Whether to stream the response.
+            tools: Optional list of tool definitions in OpenAI-compatible format.
 
         Yields:
-            Text chunks when streaming, or the full response text otherwise.
+            Text chunks when streaming (plain strings if ``tools`` is *None*),
+            or structured dictionaries when tools are provided.
+            For non-streaming, yields the full response text or structured
+            dictionaries.
         """
-        response = self.anthropic_client.messages.create(
-            max_tokens=max_tokens,
-            messages=messages,
-            model=self.model,
-            stream=stream,
-        )
+        anthropic_tools = None
+        if tools:
+            anthropic_tools = [
+                {
+                    "name": tool["function"]["name"],
+                    "description": tool["function"]["description"],
+                    "input_schema": tool["function"]["parameters"],
+                }
+                for tool in tools
+            ]
 
-        if stream:
-            for event in response:
-                if event.type == "content_block_delta":
-                    yield event.delta.text
+        kwargs = {
+            "model": self.model,
+            "max_tokens": max_tokens,
+            "messages": messages,
+            "stream": stream,
+        }
+        if tools:
+            kwargs["tools"] = anthropic_tools
+
+        response = self.anthropic_client.messages.create(**kwargs)
+
+        if not stream:
+            for block in response.content:
+                if block.type == "text":
+                    yield block.text if not tools else {"type": "text", "content": block.text}
+                elif block.type == "tool_use" and tools:
+                    yield {
+                        "type": "tool_call",
+                        "id": block.id,
+                        "name": block.name,
+                        "arguments": json.dumps(block.input),
+                    }
         else:
-            yield response.content[0].text
+            # Streaming path
+            # The same method as in ``self._ollama_chat()`` is
+            # not possible since Anthropic SDK requires additional handling
+            current_tool: dict | None = None
+            partial_json = ""
+
+            for event in response:
+                if event.type == "content_block_start" and event.content_block.type == "tool_use":
+                    current_tool = {"id": event.content_block.id, "name": event.content_block.name}
+                    partial_json = ""
+
+                elif event.type == "content_block_delta":
+                    if event.delta.type == "text_delta":
+                        yield {"type": "text", "content": event.delta.text} if tools else event.delta.text
+                    elif event.delta.type == "input_json_delta":
+                        partial_json += event.delta.partial_json
+
+                elif event.type == "content_block_stop" and current_tool is not None:
+                    yield {
+                        "type": "tool_call",
+                        "id": current_tool["id"],
+                        "name": current_tool["name"],
+                        "arguments": partial_json,
+                    }
+                    current_tool = None
+                    partial_json = ""
 
     def _openai_chat(
         self,
         messages: list[dict[str, str]],
         stream: bool = True,
-    ) -> Generator[str, None, None]:
+        tools: list[dict] | None = None,
+    ) -> Generator[str | dict[str, Any], None, None]:
         """Stream or fetch a chat completion from OpenAI.
 
         Args:
             messages: A list of message dictionaries with "role" and "content".
             stream: Whether to stream the response.
+            tools: Optional list of tool definitions in OpenAI-compatible format.
 
         Yields:
-            Text chunks when streaming, or the full response text otherwise.
+            Text chunks when streaming (plain strings if ``tools`` is *None*),
+            or structured dictionaries when tools are provided.
+            For non-streaming, yields the full response text or structured
+            dictionaries.
         """
-        response = self.openai_client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            stream=stream,
-        )
+        kwargs = {"model": self.model, "messages": messages, "stream": stream}
+        if tools:
+            kwargs["tools"] = tools
 
-        if stream:
-            for chunk in response:
-                content = chunk.choices[0].delta.content
-                if content is not None:
-                    yield content
+        response = self.openai_client.chat.completions.create(**kwargs)
+
+        if not stream:
+            msg = response.choices[0].message
+            if msg.content:
+                yield msg.content if not tools else {"type": "text", "content": msg.content}
+            if tools and msg.tool_calls:
+                for tc in msg.tool_calls:
+                    yield {
+                        "type": "tool_call",
+                        "id": tc.id,
+                        "name": tc.function.name,
+                        "arguments": tc.function.arguments,
+                    }
         else:
-            yield response.choices[0].message.content
+            # Streaming path
+            # Tool call fragments are assembled by index across chunks before yielding.
+            # This is specific to OpenAI Python Client
+            accumulated_tools: dict[int, dict[str, str]] = {}
+
+            for chunk in response:
+                delta = chunk.choices[0].delta
+
+                if delta.content is not None:
+                    yield {"type": "text", "content": delta.content} if tools else delta.content
+
+                if delta.tool_calls:
+                    for tc in delta.tool_calls:
+                        slot = accumulated_tools.setdefault(tc.index, {"id": "", "name": "", "arguments": ""})
+                        if tc.id:
+                            slot["id"] = tc.id
+                        if tc.function.name:
+                            slot["name"] = tc.function.name
+                        if tc.function.arguments:
+                            slot["arguments"] += tc.function.arguments
+
+            for idx in sorted(accumulated_tools):
+                yield {"type": "tool_call", **accumulated_tools[idx]}
 
     def _google_chat(
         self,
         messages: list[dict[str, str]],
         max_tokens: int = 2048,
         stream: bool = True,
-    ) -> Generator[str, None, None]:
+        tools: list[dict] | None = None,
+    ) -> Generator[str | dict[str, Any], None, None]:
         """Stream or fetch a chat completion from Google Gemini.
 
         Args:
@@ -207,34 +356,38 @@ class StudyMindLLMClient:
                 ``system_instruction``.
             max_tokens: Maximum number of output tokens.
             stream: Whether to stream the response.
+            tools: Optional list of tool definitions in OpenAI-compatible format.
 
         Yields:
-            Text chunks when streaming, or the full response text otherwise.
+            Text chunks when streaming (plain strings if ``tools`` is *None*),
+            or structured dictionaries when tools are provided.
+            For non-streaming, yields the full response text or structured
+            dictionaries.
         """
-        system_instruction: str | None = next(
+
+        system_instruction = next(
             (m["content"] for m in messages if m["role"] == "system"), None
         )
-
         config = types.GenerateContentConfig(
             max_output_tokens=max_tokens,
             system_instruction=system_instruction,
+            tools=_google_convert_tools(tools) if tools else None,
         )
-        contents = google_build_contents(messages)
+        contents = _google_build_contents(messages)
 
-        if stream:
-            for chunk in self.google_client.models.generate_content_stream(
-                model=self.model,
-                contents=contents,
-                config=config,
-            ):
-                yield chunk.text
-        else:
-            response = self.google_client.models.generate_content(
-                model=self.model,
-                contents=contents,
-                config=config,
-            )
-            yield response.text
+        chunks = (
+            self.google_client.models.generate_content_stream
+            if stream else
+            # Wrap in a list so both paths are iterable
+            lambda **kw: [self.google_client.models.generate_content(**kw)]
+        )(model=self.model, contents=contents, config=config)
+
+        for chunk in chunks:
+            if chunk.text:
+                yield {"type": "text", "content": chunk.text} if tools else chunk.text
+            if tools:
+                for candidate in (chunk.candidates or []):
+                    yield from _google_extract_tool_calls(candidate.content.parts)
 
     def _anthropic_client(self):
         """Create and return an Anthropic SDK client.
