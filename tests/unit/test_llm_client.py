@@ -69,11 +69,28 @@ class TestInit:
         client = StudyMindLLMClient(provider="openai", model_name="gpt-4", api_key="key")
         assert client.provider == "openai"
         assert client.model == "gpt-4"
-        assert client.anthropic_client is mock_anthropic.return_value
         assert client.openai_client is mock_openai.return_value
+
+        client = StudyMindLLMClient(provider="anthropic", model_name="claude-sonnet-4.6", api_key="key")
+        assert client.provider == "anthropic"
+        assert client.model == "claude-sonnet-4.6"
+        assert client.anthropic_client is mock_anthropic.return_value
+
+        client = StudyMindLLMClient(provider="google", model_name="gemini-3", api_key="key")
+        assert client.provider == "google"
+        assert client.model == "gemini-3"
         assert client.google_client is mock_google.return_value
-        assert client.ollama_local_client is mock_ollama.return_value
+
+        client = StudyMindLLMClient(provider="ollama-cloud", model_name="gemma4", api_key="key")
+        assert client.provider == "ollama-cloud"
+        assert client.model == "gemma4"
         assert client.ollama_cloud_client is mock_ollama.return_value
+
+        client = StudyMindLLMClient(provider="ollama-local", model_name="gemma4", api_key="key")
+        assert client.provider == "ollama-local"
+        assert client.model == "gemma4"
+        assert client.ollama_local_client is mock_ollama.return_value
+
         assert mock_ollama.call_count == 2
         mock_ollama.assert_any_call(host="local")
         mock_ollama.assert_any_call(host="cloud")

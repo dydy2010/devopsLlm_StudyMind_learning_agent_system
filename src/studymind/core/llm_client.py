@@ -150,11 +150,18 @@ class StudyMindLLMClient:
         self.provider = provider
         self.model = model_name
 
-        self.anthropic_client = self._anthropic_client()
-        self.openai_client = self._openai_client()
-        self.ollama_cloud_client = self._ollama_client(host="cloud")
-        self.ollama_local_client = self._ollama_client(host="local")
-        self.google_client = self._google_client()
+        if provider == "anthropic":
+            self.anthropic_client = self._anthropic_client()
+        elif provider == "openai":
+            self.openai_client = self._openai_client()
+        elif provider == "ollama-cloud":
+            self.ollama_cloud_client = self._ollama_client(host="cloud")
+        elif provider == "ollama-local":
+            self.ollama_local_client = self._ollama_client(host="local")
+        elif provider == "google":
+            self.google_client = self._google_client()
+        else:
+            raise UnsupportedProviderError()
 
     def chat(
         self,
