@@ -1,9 +1,15 @@
 """Frontend entry point — SM-001.
 
-Minimal Chainlit application for the current MVP. It keeps frontend logic thin:
-collect onboarding data, hold a SessionState in the Chainlit user session, and
-delegate learner requests to the OrchestratorAgent.
+Main ChainLit application.
 """
+import os
+import chainlit as cl
+from studymind.core.exceptions import UnsupportedProviderError
+from studymind.core.llm_client import StudyMindLLMClient
+from studymind.core.config import Settings
+from studymind.frontend.chat_settings import chat_settings
+from studymind.frontend.onboarding import define_framework_and_deadline
+from studymind.frontend.provider_models import PROVIDER_MODELS
 
 from __future__ import annotations
 
