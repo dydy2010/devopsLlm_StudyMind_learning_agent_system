@@ -47,6 +47,58 @@ def _google_build_contents(messages: list[dict[str, str]]) -> list[types.Content
     return contents
 
 
+def _convert_json_schema_to_google(schema: dict | None) -> types.Schema | None:
+    """Convert a JSON Schema dict to a Google GenAI Schema object.
+
+    Args:
+        schema: A JSON Schema dictionary (e.g. tool parameters).
+
+    Returns:
+        A ``google.genai.types.Schema`` instance, or *None* if the input
+        schema is empty.
+    """
+    if not schema:
+        return None
+
+    type_map = {
+        "object": "OBJECT",
+        "array": "ARRAY",
+        "string": "STRING",
+        "integer": "INTEGER",
+        "number": "NUMBER",
+        "boolean": "BOOLEAN",
+    }
+
+    schema_type = type_map.get(schema.get("type", "object"), "OBJECT")
+    properties: dict[str, types.Schema] | None = {}
+    if "properties" in schema:
+        for key, prop in schema["properties"].items():
+            converted = _convert_json_schema_to_google(prop)
+            if converted is not None:
+                properties[key] = converted
+    if not properties:
+        properties = None
+
+    required = schema.get("required", None)
+    items = _convert_json_schema_to_google(schema.get("items"))
+    description = schema.get("description")
+    enum = schema.get("enum")
+
+    kwargs: dict[str, Any] = {"type": schema_type}
+    if properties:
+        kwargs["properties"] = properties
+    if required:
+        kwargs["required"] = required
+    if items:
+        kwargs["items"] = items
+    if description:
+        kwargs["description"] = description
+    if enum:
+        kwargs["enum"] = enum
+
+    return types.Schema(**kwargs)
+
+
 def _google_convert_tools(tools: list[dict]) -> list[types.Tool]:
     """Helper function to convert OpenAI tools to
     Gemini Developer API format."""
@@ -265,7 +317,11 @@ class StudyMindLLMClient:
 
                 elif event.type == "content_block_delta":
                     if event.delta.type == "text_delta":
-                        yield {"type": "text", "content": event.delta.text} if tools else event.delta.text
+                        yield (
+                            {"type": "text", "content": event.delta.text}
+                            if tools
+                            else event.delta.text
+                        )
                     elif event.delta.type == "input_json_delta":
                         partial_json += event.delta.partial_json
 
@@ -330,7 +386,9 @@ class StudyMindLLMClient:
 
                 if delta.tool_calls:
                     for tc in delta.tool_calls:
-                        slot = accumulated_tools.setdefault(tc.index, {"id": "", "name": "", "arguments": ""})
+                        slot = accumulated_tools.setdefault(
+                            tc.index, {"id": "", "name": "", "arguments": ""}
+                        )
                         if tc.id:
                             slot["id"] = tc.id
                         if tc.function.name:
@@ -365,9 +423,7 @@ class StudyMindLLMClient:
             dictionaries.
         """
 
-        system_instruction = next(
-            (m["content"] for m in messages if m["role"] == "system"), None
-        )
+        system_instruction = next((m["content"] for m in messages if m["role"] == "system"), None)
         config = types.GenerateContentConfig(
             max_output_tokens=max_tokens,
             system_instruction=system_instruction,
@@ -377,16 +433,16 @@ class StudyMindLLMClient:
 
         chunks = (
             self.google_client.models.generate_content_stream
-            if stream else
+            if stream
             # Wrap in a list so both paths are iterable
-            lambda **kw: [self.google_client.models.generate_content(**kw)]
+            else lambda **kw: [self.google_client.models.generate_content(**kw)]
         )(model=self.model, contents=contents, config=config)
 
         for chunk in chunks:
             if chunk.text:
                 yield {"type": "text", "content": chunk.text} if tools else chunk.text
             if tools:
-                for candidate in (chunk.candidates or []):
+                for candidate in chunk.candidates or []:
                     yield from _google_extract_tool_calls(candidate.content.parts)
 
     def _anthropic_client(self):
