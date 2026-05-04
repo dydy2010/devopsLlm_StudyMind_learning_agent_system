@@ -1,22 +1,16 @@
-# StudyMind
+# Welcome to StudyMind
 
-StudyMind is a multi-agent learning assistant focused on technical frameworks such as PyTorch.
+**Focus your learning. Amplify your progress.**
 
-## Getting Started
+StudyMind is your AI-powered study companion—precise, adaptive, and built for deep work.
 
-Start by sending your onboarding details in chat using this format:
+## What I do
+- **Plan:** Generate personalized study roadmaps for any framework or technology.
+- **Adapt:** Adjust pacing to your deadline—days, weeks, or months.
+- **Engage:** Quiz you, explain concepts, and guide hands-on projects.
 
-```text
-framework: pytorch
-level: beginner
-deadline: 2026-06-01
-```
-
-Once onboarding is complete, you can ask for:
-
-- an overview
-- a concept explanation
-- a mind map
-- a learning schedule
-
-Use `reset` if you want to restart the session onboarding.
+## Get Started
+1. Click **New Chat**.
+2. Select your **AI provider & model**.
+3. Tell me what you want to master and by when.
+4. Start studying. 🚀
