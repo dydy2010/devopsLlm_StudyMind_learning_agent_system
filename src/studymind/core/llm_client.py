@@ -479,7 +479,7 @@ class StudyMindLLMClient:
                 headers={"Authorization": "Bearer " + settings.ollama_api_key},
             )
         elif host == "local":
-            client = Client(host="https://localhost:11434")
+            client = Client(host="http://localhost:11434")
         else:
             raise ValueError("Host must be either 'local' or 'cloud'")
 
