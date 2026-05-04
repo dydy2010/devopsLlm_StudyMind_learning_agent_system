@@ -4,7 +4,7 @@
 
 StudyMind ingests official framework documentation via a RAG pipeline, generates structured learning roadmaps with Mermaid mind maps, produces MCQs and concept summary cards, and tracks progress through an adaptive scheduler. All agents are coordinated by an Orchestrator and exposed through a Streamlit chat interface.
 
-**Target framework for the current MVP:** PyTorch  
+**Target framework for the current MVP:** PyTorch
 **Sprint length:** 22 days | **Team:** 4
 
 ---
@@ -28,7 +28,7 @@ StudyMind ingests official framework documentation via a RAG pipeline, generates
 | LLM client | Anthropic Claude (Sonnet), OpenAI optional |
 | RAG / embeddings | LangChain, ChromaDB / FAISS |
 | Web scraping | `crawl4ai`, `BeautifulSoup4`, `pypdf` |
-| Frontend | Streamlit |
+| Frontend | Chainlit |
 | Testing | `pytest` (unit + integration) |
 | Lint / format | `ruff`, `mypy`, `pre-commit` |
 
@@ -36,14 +36,19 @@ StudyMind ingests official framework documentation via a RAG pipeline, generates
 
 ## Prerequisites
 
+StudyMind is an Agentic Workflow that supports various providers.
+As we aim to deliver StudyMind to a broader audience,
+the default provider choice is the local XXX.
+
 - **Python 3.11 or newer**
 - **Git**
 - **make**
 - **(Optional) Conda / Mamba** — strongly recommended for environment isolation
 - **(Optional) API keys:**
-  - `ANTHROPIC_API_KEY` — required (default LLM)
-  - `OPENAI_API_KEY` — optional
-  - And any others.
+  - `ANTHROPIC_API_KEY` - optional
+  - `OPENAI_API_KEY` - optional
+  - `OLLAMA_API_KEY` - optional
+  - `GEMINI_API_KEY` - optional
 
 `make` is a simple program that allows to run building, linting or bash command in general, easily.
 It is optional to use.
@@ -132,6 +137,11 @@ This downloads / scrapes the PyTorch docs, chunks them, creates embeddings, and 
 
 ```bash
 make run
+
+# OR
+
+chainlit run src/studymind/frontend/app.py -w
+# '-w' flag is for auto-reload
 ```
 
 Then open your browser at `http://localhost:8501`.
@@ -210,11 +220,7 @@ studymind/
 │   │   ├── orchestrator.py
 │   │   └── scheduler.py
 │   └── frontend/               # Streamlit UI
-│       ├── app.py              # Entry point (`streamlit run` target)
-│       ├── onboarding.py       # Framework / deadline / level selector
-│       ├── chat.py             # Chat interface with agent responses
-│       ├── dashboard.py        # Progress dashboard (topics, weak areas, schedule)
-│       └── components.py       # Reusable Streamlit widgets
+│       ├── app.py              # Entry point (`chainlit run` target)
 ├── tests/
 │   ├── unit/                   # Fast, isolated tests for each module
 │   ├── integration/            # RAG pipeline + end-to-end happy path
@@ -226,7 +232,8 @@ studymind/
 ├── notebooks/                  # Exploration & prototype notebooks
 │   ├── 01_rag_exploration.ipynb
 │   ├── 02_mindmap_prototyping.ipynb
-│   └── 03_orchestrator_sketch.ipynb
+│   ├── 03_orchestrator_sketch.ipynb
+│   └── 04_llm_client_demo.ipynb
 ├── docs/
 │   ├── architecture.md         # Full component diagram & breakdown
 │   └── studymind_backlog.md    # Jira-style sprint backlog
@@ -267,8 +274,6 @@ graph TD
 | **Scheduler Agent** | Builds an adaptive day-by-day learning plan up to the user's deadline. |
 | **RAG Pipeline** | Ingests raw docs, chunks them, embeds them, and indexes them in a local vector store. |
 | **Core** | Shared configuration, Pydantic schemas, LLM client wrapper, session state, exceptions. |
-
-For the full interaction diagram and design rationale, see [`docs/architecture.md`](docs/architecture.md).
 
 ---
 
