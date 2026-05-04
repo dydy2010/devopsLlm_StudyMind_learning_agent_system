@@ -71,7 +71,9 @@ class TestInit:
         assert client.model == "gpt-4"
         assert client.openai_client is mock_openai.return_value
 
-        client = StudyMindLLMClient(provider="anthropic", model_name="claude-sonnet-4.6", api_key="key")
+        client = StudyMindLLMClient(
+            provider="anthropic", model_name="claude-sonnet-4.6", api_key="key"
+        )
         assert client.provider == "anthropic"
         assert client.model == "claude-sonnet-4.6"
         assert client.anthropic_client is mock_anthropic.return_value

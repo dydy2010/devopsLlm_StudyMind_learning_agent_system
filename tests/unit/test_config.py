@@ -29,8 +29,13 @@ class TestSettingsDefaults:
 
     def test_rag_defaults(self, monkeypatch):
         """RAG hyper-parameters and paths default correctly."""
-        for key in ("chunk_size", "chunk_overlap", "retriever_top_k",
-                    "vector_store_backend", "vector_store_path"):
+        for key in (
+            "chunk_size",
+            "chunk_overlap",
+            "retriever_top_k",
+            "vector_store_backend",
+            "vector_store_path",
+        ):
             monkeypatch.delenv(key, raising=False)
         s = Settings()
         assert s.chunk_size == 512
