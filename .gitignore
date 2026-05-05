@@ -13,7 +13,9 @@ build/
 .env.prod
 .venv/
 
-# Data (generated artefacts)
+# Data (generated artefacts — regenerate with `python -m studymind.rag.ingestion`)
+data/raw/*.md
+data/raw/*.json
 data/vectordb/*
 !data/vectordb/.gitkeep
 
@@ -26,3 +28,4 @@ data/vectordb/*
 
 # OS
 .DS_Store
+

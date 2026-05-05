@@ -31,10 +31,20 @@ def mock_llm_call(monkeypatch):
 
 @pytest.fixture
 def mock_retrieve(monkeypatch):
-    """Replace retrieve() with a mock that returns canned chunks."""
+    """Replace retrieve() with a mock that returns canned chunk dicts."""
     chunks = [
-        "nn.Module is the base class for all neural network modules.",
-        "torch.optim provides implementations of various optimisation algorithms.",
+        {
+            "text": "nn.Module is the base class for all neural network modules.",
+            "source": "nn.md",
+            "url": "https://docs.pytorch.org/docs/2.11/nn.html",
+            "section": "torch.nn",
+        },
+        {
+            "text": "torch.optim provides implementations of various optimisation algorithms.",
+            "source": "optim.md",
+            "url": "https://docs.pytorch.org/docs/2.11/optim.html",
+            "section": "torch.optim",
+        },
     ]
     mock = MagicMock(return_value=chunks)
     monkeypatch.setattr("studymind.rag.retriever.retrieve", mock)
