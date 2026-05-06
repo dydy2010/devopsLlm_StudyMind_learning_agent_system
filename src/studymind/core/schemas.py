@@ -64,6 +64,13 @@ class MindMapOutput(BaseModel):
     topic: str
 
 
+class MCQ(BaseModel):
+    question: str
+    choices: dict[Literal["A", "B", "C", "D"], str]
+    correct_answer: Literal["A", "B", "C", "D"]
+    explanation: str
+
+
 # ── Scheduler ─────────────────────────────────────────────────────────────────
 
 
