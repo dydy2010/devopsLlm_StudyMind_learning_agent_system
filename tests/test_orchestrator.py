@@ -30,10 +30,11 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-import orchestrator  # noqa: E402
-from state import empty_state  # noqa: E402
+from studymind.agents import orchestrator  # noqa: E402
+from studymind.core.state import empty_state  # noqa: E402
 
 
 def test_run_smoke() -> None:
@@ -42,7 +43,7 @@ def test_run_smoke() -> None:
         MagicMock(message=MagicMock(content='{"action": "reply", "message": "Hi!"}'))
     ]
 
-    with patch("orchestrator.llm") as mock_llm:
+    with patch("studymind.agents.orchestrator.llm") as mock_llm:
         mock_llm.chat.completions.create.return_value = fake_completion
         state = empty_state()
         response = orchestrator.run("I want to learn numpy", state)

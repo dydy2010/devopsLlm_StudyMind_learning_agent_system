@@ -16,10 +16,10 @@ import logging
 import os
 
 from config import DATA_DIR, FIRECRAWL_API_KEY, FIRECRAWL_API_URL
-from state import State
-from utils.chroma import collection_exists, get_or_create_collection
-from utils.chunking import chunk_markdown
-from utils.embeddings import embed_batch
+from back_up_original_adrin.state import State
+from back_up_original_adrin.utils.chroma import collection_exists, get_or_create_collection
+from back_up_original_adrin.utils.chunking import chunk_markdown
+from back_up_original_adrin.utils.embeddings import embed_batch
 
 logger = logging.getLogger(__name__)
 

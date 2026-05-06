@@ -27,11 +27,11 @@ to both ChromaDB.add() and ChromaDB.query() — never use ChromaDB's default emb
 import json
 import logging
 
-from agents.analyzer import analyze
-from agents.generator import generate
-from agents.scheduler import schedule
+from back_up_original_adrin.agents.analyzer import analyze
+from back_up_original_adrin.agents.generator import generate
+from back_up_original_adrin.agents.scheduler import schedule
 from config import LLM_MODEL, llm
-from state import State
+from back_up_original_adrin.state import State
 
 logger = logging.getLogger(__name__)
 

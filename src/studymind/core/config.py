@@ -30,9 +30,9 @@ LLM_API_KEY: str = os.getenv("LLM_API_KEY", "local")
 EMBED_MODEL: str = os.getenv("EMBED_MODEL", "nomic-embed-text")
 
 # ─── Storage ──────────────────────────────────────────────────────────────────
-CHROMA_PATH: str = os.getenv("CHROMA_PATH", "./chroma_db")
-SESSIONS_DIR: Path = Path("sessions")
-DATA_DIR: Path = Path("data")
+CHROMA_PATH: str = os.getenv("CHROMA_PATH", "./data/vectordb")
+SESSIONS_DIR: Path = Path("data/sessions")
+DATA_DIR: Path = Path("data/raw")
 
 # ─── Firecrawl (self-hosted) ──────────────────────────────────────────────────
 FIRECRAWL_API_URL: str = os.getenv("FIRECRAWL_API_URL", "http://localhost:3002")

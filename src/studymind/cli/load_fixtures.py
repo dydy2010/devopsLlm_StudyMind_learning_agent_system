@@ -1,24 +1,20 @@
-"""Load a committed data/<topic>_chunks.json into the local ChromaDB collection.
+"""Load a committed data/raw/<topic>_chunks.json into the local ChromaDB collection.
 
-Run this when you have NOT executed scripts/seed_db.py for this topic and you
+Run this when you have NOT executed studymind.cli.seed_db for this topic and you
 want the Generator to work locally without standing up Firecrawl. Embeddings
 are recomputed locally with nomic-embed-text — vectors are never committed.
 
 Usage:
-    python scripts/load_fixtures.py --topic numpy
+    PYTHONPATH=src python -m studymind.cli.load_fixtures --topic numpy
 """
 
 import argparse
 import json
 import logging
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from config import DATA_DIR  # noqa: E402
-from utils.chroma import get_or_create_collection  # noqa: E402
-from utils.embeddings import embed_batch  # noqa: E402
+from studymind.core.config import DATA_DIR
+from studymind.rag.chroma import get_or_create_collection
+from studymind.rag.embeddings import embed_batch
 
 logger = logging.getLogger(__name__)
 

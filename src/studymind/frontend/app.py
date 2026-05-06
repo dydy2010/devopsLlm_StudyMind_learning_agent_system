@@ -3,7 +3,7 @@
 Owns:
     - Session ID lifecycle (URL-stable via st.query_params so refreshes resume
       the same conversation).
-    - Loading and saving State to sessions/<sid>.json before/after each turn.
+        - Loading and saving State to data/sessions/<sid>.json before/after each turn.
     - Calling orchestrator.run() per user message inside an st.status spinner.
     - Surfacing exceptions gracefully so a backend failure does not crash the UI.
 """

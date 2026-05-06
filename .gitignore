@@ -45,9 +45,9 @@ Thumbs.db
 logs/
 
 # Session data
-sessions/
+data/sessions/
 
 # ChromaDB
-chroma_db/
+data/vectordb/
 
 

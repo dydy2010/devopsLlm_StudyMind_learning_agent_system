@@ -1,14 +1,14 @@
-# Integration Step Log - Round 1 (Non-Destructive)
+# Integration Step Log - Round 1
 
 Date: 2026-05-06
 
 ## Goal
-Implement the first integration round cautiously, without deleting files, while preparing for later merge reconciliation with BDL-11 by clearly differentiating duplicate logic files.
+Implement the first integration round cautiously, move the working runtime into the canonical `src/studymind` package structure, and preserve teammate logic while preparing for later merge reconciliation with BDL-11.
 
 ## What Was Changed
 
 ### 1. Created src-based staging duplicates with `_adrin` suffix
-These were added as temporary compatibility snapshots while preserving all originals:
+These were added as temporary compatibility snapshots while preserving all originals during the migration:
 
 - `src/studymind/frontend/app_adrin.py` (from `app.py`)
 - `src/studymind/agents/orchestrator_adrin.py` (from `orchestrator.py`)
@@ -52,7 +52,7 @@ Canonical runtime target remains `src/studymind/*` in future merge rounds.
 1. Keep imports and runtime execution on canonical modules only once canonical files are selected.
 2. Treat `_adrin` files as temporary compatibility snapshots.
 3. Do not add new business logic to both original and `_adrin` duplicates.
-4. Remove `_adrin` files in a dedicated cleanup PR after integration stabilizes.
+4. Remove `_adrin` files once the canonical src runtime is validated and no longer needs snapshot back-checking.
 
 ### 4. Updated ignore rules
 Updated `.gitignore` to include local environment/cache paths:
@@ -140,7 +140,7 @@ The canonical analyzer path now contains a real implementation:
 What was preserved:
 
 1. Root `agents/analyzer.py` was left untouched.
-2. `src/studymind/agents/analyzer_adrin.py` was kept as the preserved snapshot.
+2. A temporary `_adrin` snapshot was kept during migration for back-checking.
 3. Behavior was ported from the working Adrin analyzer logic with only path-level
 	changes toward canonical src modules.
 
@@ -166,7 +166,7 @@ After reviewing the first analyzer migration, the migration policy was tightened
 	Adrin source file.
 2. Only make the minimum necessary changes for package paths, lazy imports,
 	config consolidation, or validated project improvements.
-3. Keep `_adrin` snapshots for back-checking in every step.
+3. Keep temporary snapshots only while they provide real migration value.
 4. Avoid unnecessary drift in comments, variable names, structure, or syntax.
 
 ### 10. Migrated canonical generator to real src content
@@ -178,7 +178,7 @@ The canonical generator path now contains a real implementation:
 What was preserved:
 
 1. Root `agents/generator.py` was left untouched.
-2. `src/studymind/agents/generator_adrin.py` was kept as the preserved snapshot.
+2. A temporary `_adrin` snapshot was kept during migration for back-checking.
 3. The canonical file was copied from the working Adrin generator logic as
 	closely as possible, with only import path changes toward canonical src modules.
 
@@ -203,7 +203,7 @@ The canonical scheduler path now contains a real implementation:
 What was preserved:
 
 1. Root `agents/scheduler.py` was left untouched.
-2. `src/studymind/agents/scheduler_adrin.py` was kept as the preserved snapshot.
+2. A temporary `_adrin` snapshot was kept during migration for back-checking.
 3. The canonical file was copied from the working Adrin scheduler logic as
 	closely as possible, with only import path changes toward canonical src modules.
 
@@ -229,8 +229,7 @@ The last wrapper-based runtime paths now contain real implementations:
 What was preserved:
 
 1. Root `orchestrator.py` and `app.py` were left untouched.
-2. `src/studymind/agents/orchestrator_adrin.py` and `src/studymind/frontend/app_adrin.py`
-	were kept as preserved snapshots.
+2. Temporary `_adrin` snapshots were kept during migration for back-checking.
 3. Both canonical files were copied from the working Adrin sources as closely as
 	possible, with only import path changes toward canonical src modules.
 
@@ -246,12 +245,87 @@ Why these two were migrated together:
 2. They were the last remaining wrapper-based runtime paths.
 3. This completes the first full pass from wrapper staging to real canonical src runtime content.
 
+### 13. Removed temporary `_adrin` snapshots after validation
+
+The temporary compatibility snapshots were removed once the canonical src runtime
+was fully implemented and validated:
+
+- `src/studymind/frontend/app_adrin.py`
+- `src/studymind/agents/orchestrator_adrin.py`
+- `src/studymind/core/state_adrin.py`
+- `src/studymind/core/config_adrin.py`
+- `src/studymind/agents/analyzer_adrin.py`
+- `src/studymind/agents/generator_adrin.py`
+- `src/studymind/agents/scheduler_adrin.py`
+- `src/studymind/rag/chroma_adrin.py`
+- `src/studymind/rag/chunking_adrin.py`
+- `src/studymind/rag/embeddings_adrin.py`
+
+Why this cleanup is safe:
+
+1. The canonical runtime under `src/studymind` now contains real implementations for frontend, agents, core, and rag.
+2. The original root runtime files remain available for back-checking.
+3. No runtime imports reference the `_adrin` files anymore.
+4. Keeping duplicate snapshots after full migration adds clutter without adding execution safety.
+
+### 14. Repointed tests, scripts, and run instructions to canonical src runtime
+
+The remaining repo-level tooling that still depended on the root runtime was updated
+to target the canonical `src/studymind` modules instead:
+
+- `tests/test_orchestrator.py`
+- `scripts/seed_db.py`
+- `scripts/load_fixtures.py`
+- `README.md`
+
+What changed technically:
+
+1. Tests now import `studymind.agents.orchestrator` and `studymind.core.state`.
+2. Utility scripts now add `src` to `sys.path` and import canonical `studymind.*` modules.
+3. README now documents the canonical package layout, canonical run command, and canonical agent file paths.
+
+Why this step matters:
+
+1. It reduces the remaining operational dependence on the legacy root runtime.
+2. It makes moving the old root runtime into a backup folder much safer later.
+3. It aligns repo documentation and validation paths with the adopted BDL-11-style package structure.
+
+### 15. Adopted canonical CLI and BDL-11-style storage layout
+
+The remaining active developer tooling and storage paths were cleaned up to better
+match the canonical package layout:
+
+- active utility commands moved under `src/studymind/cli/`
+- session persistence moved to `data/sessions/`
+- ChromaDB storage moved to `data/vectordb/`
+- exported raw chunk fixtures moved to `data/raw/`
+
+Why this step was chosen:
+
+1. It removes active operational tooling from the root and keeps runnable code under `src/studymind`.
+2. It separates code from local runtime data more clearly.
+3. It aligns the storage layout with the intended BDL-11-style structure without changing core runtime logic.
+
+### 16. Removed active root `scripts` and archived legacy root `utils`
+
+After the canonical CLI and canonical `rag` package were in place:
+
+1. Active developer commands were kept only under `src/studymind/cli/`.
+2. The superseded root `scripts/` entrypoints were removed.
+3. The legacy root `utils/` helpers were archived under `back_up_original_adrin/utils/`.
+
+Why this step was chosen:
+
+1. It keeps active code under the canonical package structure.
+2. It reduces root-level clutter after the migration.
+3. It preserves the older helper code as reference instead of discarding it immediately.
+
 ## Why This Approach
 
 1. Preserves teammate intent and recoverability.
 2. Avoids risky destructive changes during early integration.
-3. Creates clear naming boundaries for duplicate functionality before canonicalization.
-4. Supports a later controlled cleanup PR after behavior is validated.
+3. Uses temporary duplication only where it helps migration safety, then removes it once validated.
+4. Leaves the original root runtime available for comparison while making the canonical src runtime cleaner.
 
 ## Important Working Tree Note
 
@@ -261,31 +335,22 @@ An unrelated existing deletion was observed in git status:
 
 ## Next Step (Planned)
 
-1. Freeze new and updated imports to canonical src/studymind wrappers where safe.
-2. Keep `_adrin` files as temporary compatibility artifacts only.
-3. Continue replacing wrappers module-by-module only when the canonical implementation is verified.
-4. Add focused validation after each migrated module group.
-5. Keep `_adrin` snapshots in place for back-checking during later BDL-11 fusion.
+1. Review the canonical `src/studymind` runtime against the BDL-11 target structure and identify the remaining adoption gaps.
+2. Decide whether to archive the remaining root runtime files now that tests and scripts point at the canonical src runtime.
+3. Start selective BDL-11 infrastructure adoption only where it clearly improves portability or maintainability.
+4. Keep validation tight after each structural or infrastructure change.
 
-## Validation Status After Wrapper Step
+## Validation Status
 
 ### What passed
 
-1. New canonical wrapper files and updated compatibility files have no editor/Pylance errors.
-2. The working root runtime was not deleted or renamed.
-3. Canonical package paths now exist for frontend, agents, core, and rag concerns.
-
-### What is currently blocked
-
-1. Full package import smoke checks are currently blocked by local environment drift:
-	- `chromadb` is missing from the active `.conda` environment.
-	- `pytest` is missing from the active `.conda` environment.
-2. This is an environment sync issue, not a structural path issue in the wrapper files.
+1. Canonical src modules for frontend, agents, core, and rag import successfully with `PYTHONPATH=src`.
+2. Editor/Pylance checks on migrated files are clean.
+3. The current root pytest suite passes after the migration steps.
+4. The original root runtime files were kept untouched except for the low-risk lazy-import fix in `agents/analyzer.py`.
 
 ### Interpretation
 
-1. The repository migration step is in place.
-2. Before the next validation round, the local `.conda` environment should be refreshed to match `environment.yml`.
-3. After environment sync, rerun:
-	- canonical package import smoke check with `PYTHONPATH=src`
-	- full pytest validation
+1. The first migration pass from root runtime to canonical `src/studymind` runtime is complete.
+2. The repo is now structurally closer to the BDL-11 package layout while still preserving the original working runtime as reference.
+3. Remaining work is now about cleanup, adoption decisions, and selective infrastructure fusion rather than wrapper replacement.

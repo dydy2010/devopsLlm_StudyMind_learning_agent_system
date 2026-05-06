@@ -7,7 +7,7 @@ plan_approved) and appends to history. Agents own:
 	- Scheduler/Tracker: state["progress"]
 
 Chunks are NEVER stored in State. They live in ChromaDB collections. State is
-serialised to sessions/<sid>.json after every turn, so anything we put here is
+serialised to data/sessions/<sid>.json after every turn, so anything we put here is
 written to disk — keeping it small and JSON-serialisable matters.
 """
 

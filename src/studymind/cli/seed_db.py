@@ -1,24 +1,19 @@
 """Seed a topic's ChromaDB collection by running the full Analyzer pipeline.
 
 ONE teammate runs this per topic. It crawls the docs with Firecrawl, chunks/
-embeds the content, writes the vector store under chroma_db/, and exports
-data/<topic>_chunks.json. The fixture file should be committed so other
-teammates can run scripts/load_fixtures.py instead of repeating the crawl.
+embeds the content, writes the vector store under data/vectordb/, and exports
+data/raw/<topic>_chunks.json. The fixture file should be committed so other
+teammates can run studymind.cli.load_fixtures instead of repeating the crawl.
 
 Usage:
-    python scripts/seed_db.py --topic numpy
+    PYTHONPATH=src python -m studymind.cli.seed_db --topic numpy
 """
 
 import argparse
 import logging
-import sys
-from pathlib import Path
 
-# Allow `python scripts/seed_db.py` from the project root.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from agents.analyzer import analyze  # noqa: E402
-from state import empty_state  # noqa: E402
+from studymind.agents.analyzer import analyze
+from studymind.core.state import empty_state
 
 logger = logging.getLogger(__name__)
 

@@ -4,10 +4,10 @@ Pipeline:
 	1. Skip if a ChromaDB collection for this topic already exists.
 	2. Resolve the docs URL: KNOWN_DOCS first, then DuckDuckGo as a fallback.
 	3. Crawl the docs site with Firecrawl (synchronous, returns markdown per page).
-	4. Chunk each page's markdown via utils.chunking.chunk_markdown.
-	5. Embed all chunks in batches via utils.embeddings.embed_batch.
+	4. Chunk each page's markdown via studymind.rag.chunking.chunk_markdown.
+	5. Embed all chunks in batches via studymind.rag.embeddings.embed_batch.
 	6. Store vectors + raw text + metadata in ChromaDB under collection = topic.lower().
-	7. Export raw chunks (no vectors) to data/<topic>_chunks.json so other
+	7. Export raw chunks (no vectors) to data/raw/<topic>_chunks.json so other
 	   teammates can rebuild their local ChromaDB without running Firecrawl.
 """
 
