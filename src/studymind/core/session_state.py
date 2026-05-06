@@ -3,7 +3,8 @@ Session state — SM-031
 Owner: Dongyuan Gao (implementation), Robin Girardin (definition)
 
 Lightweight, JSON-serialisable session object passed to every agent call.
-Persisted between Streamlit reruns via st.session_state.
+Persisted in the frontend session layer; currently stored in Chainlit user_session
+for chat-time continuity and serialisable for later disk/session persistence.
 """
 
 from __future__ import annotations
