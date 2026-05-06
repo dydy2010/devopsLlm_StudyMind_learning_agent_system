@@ -20,26 +20,43 @@ class Settings(BaseSettings):
         env_file=".env.dev",
         env_file_encoding="utf-8",
         extra="ignore",
+        case_sensitive=True,
     )
 
     # LLM
-    anthropic_api_key: str | None = Field(None, description="Anthropic API key (optional)")
-    openai_api_key: str | None = Field(None, description="OpenAI API key (optional)")
-    ollama_api_key: str | None = Field(None, description="Ollama Coud API key (optional)")
-    gemini_api_key: str | None = Field(None, description="Google API key (optional)")
-    llm_model: str = "claude-sonnet-4-20250514"
-    embedding_model: str = "text-embedding-3-small"
+    anthropic_api_key: str | None = Field(
+        None,
+        alias="ANTHROPIC_API_KEY",
+        description="Anthropic API key (optional)",
+    )
+    openai_api_key: str | None = Field(
+        None,
+        alias="OPENAI_API_KEY",
+        description="OpenAI API key (optional)",
+    )
+    ollama_api_key: str | None = Field(
+        None,
+        alias="OLLAMA_API_KEY",
+        description="Ollama Cloud API key (optional)",
+    )
+    gemini_api_key: str | None = Field(
+        None,
+        alias="GEMINI_API_KEY",
+        description="Google API key (optional)",
+    )
+    llm_model: str = Field("claude-sonnet-4-20250514", alias="LLM_MODEL")
+    embedding_model: str = Field("text-embedding-3-small", alias="EMBEDDING_MODEL")
 
     # RAG
-    chunk_size: int = 512
-    chunk_overlap: int = 50
-    retriever_top_k: int = 5
-    vector_store_backend: str = "chroma"  # "chroma" | "faiss"
-    vector_store_path: str = "data/vectordb"
+    chunk_size: int = Field(512, alias="CHUNK_SIZE")
+    chunk_overlap: int = Field(50, alias="CHUNK_OVERLAP")
+    retriever_top_k: int = Field(5, alias="RETRIEVER_TOP_K")
+    vector_store_backend: str = Field("chroma", alias="VECTOR_STORE_BACKEND")
+    vector_store_path: str = Field("data/vectordb", alias="VECTOR_STORE_PATH")
 
     # App
-    app_env: str = "dev"
-    log_level: str = "INFO"
+    app_env: str = Field("dev", alias="APP_ENV")
+    log_level: str = Field("INFO", alias="LOG_LEVEL")
 
 
 settings = Settings()  # singleton; import this everywhere

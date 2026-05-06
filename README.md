@@ -2,7 +2,7 @@
 
 > **Multi-agent AI learning assistant that helps engineers master a technical framework (e.g. PyTorch) before a user-defined deadline.**
 
-StudyMind ingests official framework documentation via a RAG pipeline, generates structured learning roadmaps with Mermaid mind maps, produces MCQs and concept summary cards, and tracks progress through an adaptive scheduler. All agents are coordinated by an Orchestrator and exposed through a Streamlit chat interface.
+StudyMind ingests official framework documentation via a RAG pipeline, generates structured learning roadmaps with Mermaid mind maps, produces MCQs and concept summary cards, and tracks progress through an adaptive scheduler. All agents are coordinated by an Orchestrator and exposed through a Chainlit chat interface.
 
 **Target framework for the current MVP:** PyTorch
 **Sprint length:** 22 days | **Team:** 4
@@ -154,7 +154,7 @@ Then open your browser at `http://localhost:8501`.
 |---------|--------------|
 | `make install` | Editable install + pre-commit hooks |
 | `make ingest` | Run the RAG ingestion pipeline |
-| `make run` | Start the Streamlit frontend (`app.py`) |
+| `make run` | Start the Chainlit frontend (`app.py`) |
 | `make test` | Fast unit tests (no API keys required) |
 | `make test-all` | Unit + integration tests (requires API keys) |
 | `make lint` | Run `ruff` linter on `src/` and `tests/` |
@@ -219,7 +219,7 @@ studymind/
 │   │   ├── generator.py
 │   │   ├── orchestrator.py
 │   │   └── scheduler.py
-│   └── frontend/               # Streamlit UI
+│   └── frontend/               # Chainlit UI
 │       ├── app.py              # Entry point (`chainlit run` target)
 ├── tests/
 │   ├── unit/                   # Fast, isolated tests for each module
@@ -251,7 +251,7 @@ studymind/
 
 ```mermaid
 graph TD
-    U([User]) --> FE[Frontend / Streamlit]
+    U([User]) --> FE[Frontend / Chainlit]
     FE --> ORC[Orchestrator Agent]
     ORC --> ANA[Analyzer Agent]
     ANA --> RAG[(RAG Pipeline ChromaDB / FAISS)]
@@ -267,7 +267,7 @@ graph TD
 
 | Component | Responsibility |
 |-----------|----------------|
-| **Frontend (Streamlit)** | Onboarding, chat UI, dashboard, inline rendering of mind maps & MCQs. |
+| **Frontend (Chainlit)** | Onboarding, chat UI, and rendering of orchestrator outputs. |
 | **Orchestrator Agent** | Interprets user intent, manages session state, calls the right downstream agent(s), returns unified responses. |
 | **Analyzer Agent** | Retrieves and summarises documentation chunks from the RAG pipeline. |
 | **Generator Agent** | Produces Mermaid mind maps and concept summary cards. |
@@ -305,6 +305,6 @@ graph TD
 |---------|--------------|-----|
 | `ModuleNotFoundError: studymind` | Package not installed in editable mode | Run `pip install -e ".[dev]"` inside the activated environment |
 | `ANTHROPIC_API_KEY not set` | `.env` file missing or not loaded | Create `.env` from `.env.example` and ensure it is in the working directory when you run the app |
-| `make: command not found` | Make not installed | Use the explicit Python commands shown in the Makefile (e.g. `streamlit run src/studymind/frontend/app.py`) |
+| `make: command not found` | Make not installed | Use the explicit Python commands shown in the Makefile (e.g. `chainlit run src/studymind/frontend/app.py -w`) |
 | Integration tests fail / hang | Missing or invalid API keys | Check `.env` and run unit tests with `make test` while debugging |
 | Pre-commit hooks fail on first push | Large files or formatting issues | Run `make format` and check for files > 5 MB before committing |

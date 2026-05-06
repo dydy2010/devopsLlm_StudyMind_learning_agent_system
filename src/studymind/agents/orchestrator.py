@@ -6,16 +6,87 @@ Routes user messages to the appropriate agent and assembles the final
 OrchestratorResponse for the frontend.
 """
 
-# from studymind.core.llm_client import llm_call
-# from studymind.core.schemas import OrchestratorResponse, UserIntent
-from studymind.core.schemas import OrchestratorResponse
+from studymind.core.schemas import OrchestratorResponse, UserIntent
 from studymind.core.session_state import SessionState
 
+from .analyzer import AnalyzerAgent
 from .base import BaseAgent
+from .generator import GeneratorAgent
+from .scheduler import SchedulerAgent
 
 
 class OrchestratorAgent(BaseAgent):
-    """Classifies user intent and delegates to specialised agents."""
+    """Classifies user intent and delegates to specialised agents.
+
+    Flowchart:
+        user message
+            |
+            v
+        classify_intent()
+            |
+            v
+        session.is_ready_for_intent(intent)?
+            |
+        +---+-----------------------------+
+        | yes                             | no
+        v                                 v
+        route by intent               onboarding reminder
+        |                                 |
+        +-> GET_OVERVIEW ---------> Analyzer
+        |
+        +-> GENERATE_MINDMAP -----> Analyzer -> Generator.generate_mindmap
+        |
+        +-> EXPLAIN_CONCEPT ------> Analyzer -> Generator.generate_concept_card
+        |
+        +-> SCHEDULE_SESSION -----> Scheduler
+        |
+        +-> CHECK_PROGRESS -------> SessionState summary
+        |
+        +-> PRACTICE_MCQ ---------> placeholder for now
+        |
+        +-> UNKNOWN --------------> fallback message
+            |
+            v
+        save conversation turn
+            |
+            v
+        return OrchestratorResponse
+    """
+
+    def __init__(
+        self,
+        analyzer: AnalyzerAgent | None = None,
+        generator: GeneratorAgent | None = None,
+        scheduler: SchedulerAgent | None = None,
+    ) -> None:
+        # Dependency injection keeps this class easy to unit test.
+        self.analyzer = analyzer or AnalyzerAgent()
+        self.generator = generator or GeneratorAgent()
+        self.scheduler = scheduler or SchedulerAgent()
+
+    def classify_intent(self, user_message: str) -> UserIntent:
+        """Classify user intent with a deterministic keyword-based strategy.
+
+        This is intentionally simple for the MVP: predictable behavior is easier
+        to test than an LLM-based classifier at this stage.
+        """
+        text = user_message.strip().lower()
+        if not text:
+            return UserIntent.UNKNOWN
+
+        if any(k in text for k in ["mindmap", "mind map", "mermaid"]):
+            return UserIntent.GENERATE_MINDMAP
+        if any(k in text for k in ["mcq", "quiz", "practice question"]):
+            return UserIntent.PRACTICE_MCQ
+        if any(k in text for k in ["explain", "what is", "how does"]):
+            return UserIntent.EXPLAIN_CONCEPT
+        if any(k in text for k in ["progress", "weak area", "how am i doing"]):
+            return UserIntent.CHECK_PROGRESS
+        if any(k in text for k in ["schedule", "plan", "deadline", "next session"]):
+            return UserIntent.SCHEDULE_SESSION
+        if any(k in text for k in ["overview", "summary", "big picture"]):
+            return UserIntent.GET_OVERVIEW
+        return UserIntent.UNKNOWN
 
     def run(self, user_message: str, session: SessionState) -> OrchestratorResponse:
         """
@@ -28,5 +99,78 @@ class OrchestratorAgent(BaseAgent):
         Returns:
             OrchestratorResponse with the reply and any artefacts (mindmap, etc.).
         """
-        # TODO(Dongyuan): implement intent classification + agent routing
-        raise NotImplementedError
+        # Step 1: classify the request into one stable intent value.
+        intent = self.classify_intent(user_message)
+        message = ""
+        response = OrchestratorResponse(intent=intent, message="")
+
+        # Step 2: block actions that need onboarding/progress data first.
+        if not session.is_ready_for_intent(intent):
+            message = (
+                "Please complete onboarding first: choose a framework and deadline, "
+                "then I can schedule, generate artefacts, and track progress."
+            )
+            response = OrchestratorResponse(intent=UserIntent.UNKNOWN, message=message)
+            session.add_conversation_turn(user_message, message, response.intent)
+            return response
+
+        try:
+            # Step 3: route to the matching pipeline and assemble exactly one
+            # primary payload field on the response.
+            if intent == UserIntent.GET_OVERVIEW:
+                analysed = self.analyzer.run(user_message)
+                session.update_topics_covered(analysed.topic)
+                message = analysed.summary
+                response = OrchestratorResponse(intent=intent, message=message)
+
+            elif intent == UserIntent.GENERATE_MINDMAP:
+                analysed = self.analyzer.run(user_message)
+                session.update_topics_covered(analysed.topic)
+                mindmap = self.generator.generate_mindmap(analysed)
+                message = f"Generated a mind map for {mindmap.topic}."
+                response = OrchestratorResponse(intent=intent, message=message, mindmap=mindmap)
+
+            elif intent == UserIntent.EXPLAIN_CONCEPT:
+                analysed = self.analyzer.run(user_message)
+                session.update_topics_covered(analysed.topic)
+                card = self.generator.generate_concept_card(user_message, analysed)
+                message = f"Prepared a concept card for {card.concept}."
+                response = OrchestratorResponse(intent=intent, message=message, concept_card=card)
+
+            elif intent == UserIntent.SCHEDULE_SESSION:
+                plan = self.scheduler.run(session)
+                message = "Created a learning schedule up to your deadline."
+                response = OrchestratorResponse(intent=intent, message=message, learning_plan=plan)
+
+            elif intent == UserIntent.CHECK_PROGRESS:
+                weak_areas = session.get_weak_areas()
+                covered = len(session.topics_covered)
+                weak_text = ", ".join(weak_areas) if weak_areas else "none"
+                message = (
+                    f"You have covered {covered} topic(s). "
+                    f"Current weak areas: {weak_text}."
+                )
+                response = OrchestratorResponse(intent=intent, message=message)
+
+            elif intent == UserIntent.PRACTICE_MCQ:
+                message = (
+                    "MCQ generation is not wired yet in this branch. "
+                    "Try asking for a concept explanation first."
+                )
+                response = OrchestratorResponse(intent=intent, message=message)
+
+            else:
+                message = (
+                    "I could not classify that request yet. "
+                    "Try: overview, mindmap, explain concept, progress, or schedule."
+                )
+                response = OrchestratorResponse(intent=UserIntent.UNKNOWN, message=message)
+
+        except NotImplementedError:
+            # Some downstream agents are still stubs; fail clearly rather than crash.
+            message = "That pipeline is still under development in this branch."
+            response = OrchestratorResponse(intent=intent, message=message)
+
+        # Step 4: always save the turn so later requests have short chat memory.
+        session.add_conversation_turn(user_message, response.message, response.intent)
+        return response

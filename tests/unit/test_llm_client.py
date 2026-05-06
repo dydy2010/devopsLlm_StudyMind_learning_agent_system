@@ -865,7 +865,7 @@ class TestClientFactories:
         with patch("studymind.core.llm_client.settings"):
             client = StudyMindLLMClient.__new__(StudyMindLLMClient)
             client._ollama_client(host="local")
-            mock_ollama.assert_called_once_with(host="https://localhost:11434")
+            mock_ollama.assert_called_once_with(host="http://localhost:11434")
 
     @patch("studymind.core.llm_client.Client")
     def test_ollama_cloud_client_uses_bearer_token(self, mock_ollama):
