@@ -7,7 +7,7 @@ input as a list collapses that to ceil(N / batch_size) calls — roughly an orde
 of magnitude faster on the same hardware.
 """
 
-from config import EMBED_MODEL, llm
+from back_up_original_adrin.config import EMBED_MODEL, llm
 
 
 def embed_batch(texts: list[str], batch_size: int = 32) -> list[list[float]]:

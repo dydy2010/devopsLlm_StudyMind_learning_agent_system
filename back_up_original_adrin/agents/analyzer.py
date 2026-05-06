@@ -15,7 +15,7 @@ import json
 import logging
 import os
 
-from config import DATA_DIR, FIRECRAWL_API_KEY, FIRECRAWL_API_URL
+from back_up_original_adrin.config import DATA_DIR, FIRECRAWL_API_KEY, FIRECRAWL_API_URL
 from back_up_original_adrin.state import State
 from back_up_original_adrin.utils.chroma import collection_exists, get_or_create_collection
 from back_up_original_adrin.utils.chunking import chunk_markdown

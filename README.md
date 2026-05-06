@@ -75,8 +75,8 @@ Group-2/
 └── .env                    — your local config (gitignored — never commit this)
 ```
 
-The original root runtime files are still present temporarily as migration-era
-reference copies. The canonical runtime now lives under `src/studymind`.
+The canonical runtime lives under `src/studymind`. The pre-migration runtime is
+kept under `back_up_original_adrin/` as a legacy reference copy.
 
 ---
 

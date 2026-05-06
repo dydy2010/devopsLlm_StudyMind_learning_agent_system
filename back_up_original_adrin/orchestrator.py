@@ -30,7 +30,7 @@ import logging
 from back_up_original_adrin.agents.analyzer import analyze
 from back_up_original_adrin.agents.generator import generate
 from back_up_original_adrin.agents.scheduler import schedule
-from config import LLM_MODEL, llm
+from back_up_original_adrin.config import LLM_MODEL, llm
 from back_up_original_adrin.state import State
 
 logger = logging.getLogger(__name__)

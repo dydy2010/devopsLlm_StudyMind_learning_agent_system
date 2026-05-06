@@ -16,7 +16,7 @@ invariants that the rest of the codebase depends on:
 
 from typing import TYPE_CHECKING
 
-from config import chroma_client
+from back_up_original_adrin.config import chroma_client
 
 if TYPE_CHECKING:
     from chromadb.api.models.Collection import Collection

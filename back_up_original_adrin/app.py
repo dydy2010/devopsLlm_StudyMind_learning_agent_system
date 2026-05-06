@@ -15,7 +15,7 @@ import uuid
 
 import streamlit as st
 
-from config import SESSIONS_DIR, chroma_client, llm
+from back_up_original_adrin.config import SESSIONS_DIR, chroma_client, llm
 from back_up_original_adrin.orchestrator import run as orchestrate
 from back_up_original_adrin.state import State, empty_state
 

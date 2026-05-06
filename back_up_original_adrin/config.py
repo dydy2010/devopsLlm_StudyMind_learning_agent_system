@@ -46,6 +46,7 @@ logging.basicConfig(
 
 # ─── Shared singletons ────────────────────────────────────────────────────────
 # These are the ONLY instances of OpenAI() and chromadb.PersistentClient() in
-# the entire application. Every agent imports them from here.
+# the archived legacy application. Keep this file self-contained so the backup
+# does not depend on the canonical runtime configuration.
 llm: OpenAI = OpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY)
 chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
