@@ -8,6 +8,8 @@ venv/
 .venv/
 env/
 .env/
+.conda/
+.pytest_cache/
 __pycache__/
 *.py[cod]
 *.pyo

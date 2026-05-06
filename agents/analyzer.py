@@ -15,9 +15,6 @@ import json
 import logging
 import os
 
-from duckduckgo_search import DDGS
-from firecrawl import FirecrawlApp
-
 from config import DATA_DIR, FIRECRAWL_API_KEY, FIRECRAWL_API_URL
 from state import State
 from utils.chroma import collection_exists, get_or_create_collection
@@ -36,6 +33,8 @@ KNOWN_DOCS: dict[str, str] = {
 
 
 def _resolve_docs_url(topic: str) -> str | None:
+    from duckduckgo_search import DDGS
+
     url = KNOWN_DOCS.get(topic.lower())
     if url:
         return url
@@ -56,6 +55,8 @@ def _resolve_docs_url(topic: str) -> str | None:
 
 
 def analyze(topic: str, state: State) -> str:
+    from firecrawl import FirecrawlApp
+
     if collection_exists(topic):
         return f"{topic} docs already indexed."
 
