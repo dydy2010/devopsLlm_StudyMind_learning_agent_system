@@ -51,6 +51,7 @@ class AnalyzerOutput(BaseModel):
 
 # ── Generator ──────────────────────────────────────────────────────────────────
 
+
 class ConceptCard(BaseModel):
     concept: str
     description: str  # 2-3 sentences
