@@ -17,7 +17,7 @@ class TestSettingsDefaults:
 
     def test_llm_defaults(self, monkeypatch):
         """All API keys default to None and model names have expected values."""
-        for key in ("anthropic_api_key", "openai_api_key", "ollama_api_key", "gemini_api_key"):
+        for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OLLAMA_API_KEY", "GEMINI_API_KEY"):
             monkeypatch.delenv(key, raising=False)
         s = Settings()
         assert s.anthropic_api_key is None
@@ -30,11 +30,11 @@ class TestSettingsDefaults:
     def test_rag_defaults(self, monkeypatch):
         """RAG hyper-parameters and paths default correctly."""
         for key in (
-            "chunk_size",
-            "chunk_overlap",
-            "retriever_top_k",
-            "vector_store_backend",
-            "vector_store_path",
+            "CHUNK_SIZE",
+            "CHUNK_OVERLAP",
+            "RETRIEVER_TOP_K",
+            "VECTOR_STORE_BACKEND",
+            "VECTOR_STORE_PATH",
         ):
             monkeypatch.delenv(key, raising=False)
         s = Settings()
@@ -46,7 +46,7 @@ class TestSettingsDefaults:
 
     def test_app_defaults(self, monkeypatch):
         """App-level settings default to development values."""
-        for key in ("app_env", "log_level"):
+        for key in ("APP_ENV", "LOG_LEVEL"):
             monkeypatch.delenv(key, raising=False)
         s = Settings()
         assert s.app_env == "dev"
@@ -58,10 +58,10 @@ class TestSettingsFromEnvironment:
 
     def test_api_keys_from_env(self, monkeypatch):
         """Optional API keys are picked up from the environment."""
-        monkeypatch.setenv("anthropic_api_key", "sk-ant-test")
-        monkeypatch.setenv("openai_api_key", "sk-openai-test")
-        monkeypatch.setenv("ollama_api_key", "sk-ollama-test")
-        monkeypatch.setenv("gemini_api_key", "sk-gemini-test")
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-test")
+        monkeypatch.setenv("OLLAMA_API_KEY", "sk-ollama-test")
+        monkeypatch.setenv("GEMINI_API_KEY", "sk-gemini-test")
         s = Settings()
         assert s.anthropic_api_key == "sk-ant-test"
         assert s.openai_api_key == "sk-openai-test"
@@ -70,19 +70,19 @@ class TestSettingsFromEnvironment:
 
     def test_model_names_from_env(self, monkeypatch):
         """Model identifiers can be overridden via env vars."""
-        monkeypatch.setenv("llm_model", "gpt-4o")
-        monkeypatch.setenv("embedding_model", "text-embedding-3-large")
+        monkeypatch.setenv("LLM_MODEL", "gpt-4o")
+        monkeypatch.setenv("EMBEDDING_MODEL", "text-embedding-3-large")
         s = Settings()
         assert s.llm_model == "gpt-4o"
         assert s.embedding_model == "text-embedding-3-large"
 
     def test_rag_params_from_env(self, monkeypatch):
         """Integer RAG parameters are parsed from strings in the environment."""
-        monkeypatch.setenv("chunk_size", "1024")
-        monkeypatch.setenv("chunk_overlap", "100")
-        monkeypatch.setenv("retriever_top_k", "10")
-        monkeypatch.setenv("vector_store_backend", "faiss")
-        monkeypatch.setenv("vector_store_path", "/tmp/vectordb")
+        monkeypatch.setenv("CHUNK_SIZE", "1024")
+        monkeypatch.setenv("CHUNK_OVERLAP", "100")
+        monkeypatch.setenv("RETRIEVER_TOP_K", "10")
+        monkeypatch.setenv("VECTOR_STORE_BACKEND", "faiss")
+        monkeypatch.setenv("VECTOR_STORE_PATH", "/tmp/vectordb")
         s = Settings()
         assert s.chunk_size == 1024
         assert s.chunk_overlap == 100
@@ -92,8 +92,8 @@ class TestSettingsFromEnvironment:
 
     def test_app_params_from_env(self, monkeypatch):
         """App environment and log level can be overridden."""
-        monkeypatch.setenv("app_env", "prod")
-        monkeypatch.setenv("log_level", "DEBUG")
+        monkeypatch.setenv("APP_ENV", "prod")
+        monkeypatch.setenv("LOG_LEVEL", "DEBUG")
         s = Settings()
         assert s.app_env == "prod"
         assert s.log_level == "DEBUG"
@@ -104,25 +104,25 @@ class TestSettingsValidation:
 
     def test_invalid_chunk_size_type(self, monkeypatch):
         """A non-integer chunk_size should raise ValidationError."""
-        monkeypatch.setenv("chunk_size", "not-an-int")
+        monkeypatch.setenv("CHUNK_SIZE", "not-an-int")
         with pytest.raises(ValidationError):
             Settings()
 
     def test_invalid_chunk_overlap_type(self, monkeypatch):
         """A non-integer chunk_overlap should raise ValidationError."""
-        monkeypatch.setenv("chunk_overlap", "fifty")
+        monkeypatch.setenv("CHUNK_OVERLAP", "fifty")
         with pytest.raises(ValidationError):
             Settings()
 
     def test_invalid_retriever_top_k_type(self, monkeypatch):
         """A non-integer retriever_top_k should raise ValidationError."""
-        monkeypatch.setenv("retriever_top_k", "five")
+        monkeypatch.setenv("RETRIEVER_TOP_K", "five")
         with pytest.raises(ValidationError):
             Settings()
 
     def test_api_keys_accept_none(self, monkeypatch):
         """API key fields are optional and accept explicit unset state."""
-        for key in ("anthropic_api_key", "openai_api_key", "ollama_api_key", "gemini_api_key"):
+        for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OLLAMA_API_KEY", "GEMINI_API_KEY"):
             monkeypatch.delenv(key, raising=False)
         s = Settings()
         assert s.anthropic_api_key is None
