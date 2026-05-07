@@ -2,7 +2,7 @@
 Core configuration — SM-003
 Owner: Robin Girardin
 
-Loads all environment variables from .env.dev (or .env.prod) using
+Loads all environment variables from .env using
 pydantic-settings. All other modules import `settings` from here;
 none of them read os.environ directly.
 """
@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=".env.dev",
+        env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=True,
@@ -44,13 +44,17 @@ class Settings(BaseSettings):
         alias="GEMINI_API_KEY",
         description="Google API key (optional)",
     )
-    llm_model: str = Field("claude-sonnet-4-20250514", alias="LLM_MODEL")
-    embedding_model: str = Field("text-embedding-3-small", alias="EMBEDDING_MODEL")
+    llm_model: str = "claude-sonnet-4-20250514"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
 
-    # RAG
-    chunk_size: int = Field(512, alias="CHUNK_SIZE")
+
+    chunk_size: int = Field(450, alias="CHUNK_SIZE")
     chunk_overlap: int = Field(50, alias="CHUNK_OVERLAP")
     retriever_top_k: int = Field(5, alias="RETRIEVER_TOP_K")
+    reranker_model: str = Field(
+        "cross-encoder/ms-marco-MiniLM-L-6-v2", alias="RERANKER_MODEL"
+    )
+    reranker_candidates: int = Field(20, alias="RERANKER_CANDIDATES")
     vector_store_backend: str = Field("chroma", alias="VECTOR_STORE_BACKEND")
     vector_store_path: str = Field("data/vectordb", alias="VECTOR_STORE_PATH")
 

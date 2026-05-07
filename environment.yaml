@@ -5,5 +5,25 @@ channels:
 dependencies:
   - python=3.11
   - pip
+  - faiss-cpu             # conda-forge has reliable Windows wheels
   - pip:
       - -e ".[dev]"
+      - anthropic>=0.25.0
+      - openai>=1.20.0
+      - langchain>=0.2.0
+      - langchain-community>=0.2.0
+      - langchain-text-splitters>=0.2.0
+      - chromadb>=0.5.0
+      - streamlit>=1.35.0
+      - pydantic>=2.7.0
+      - pydantic-settings>=2.2.0
+      - python-dotenv>=1.0.0
+      - tiktoken>=0.7.0
+      - beautifulsoup4>=4.12.0
+      - pypdf>=4.2.0
+      - tenacity>=8.3.0
+      - crawl4ai>=0.4.0
+      - sentence-transformers>=2.7.0
+      - rank_bm25>=0.2.2
+      - html2text>=2020.1.16
+      - google-genai>=1.66.0,<2.0.0
