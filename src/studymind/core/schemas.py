@@ -51,6 +51,7 @@ class AnalyzerOutput(BaseModel):
 
 # ── Generator ──────────────────────────────────────────────────────────────────
 
+
 class ConceptCard(BaseModel):
     concept: str
     description: str  # 2-3 sentences
@@ -61,6 +62,13 @@ class ConceptCard(BaseModel):
 class MindMapOutput(BaseModel):
     mermaid_source: str  # valid Mermaid diagram string
     topic: str
+
+
+class MCQ(BaseModel):
+    question: str
+    choices: dict[Literal["A", "B", "C", "D"], str]
+    correct_answer: Literal["A", "B", "C", "D"]
+    explanation: str
 
 
 # ── Scheduler ─────────────────────────────────────────────────────────────────

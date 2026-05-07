@@ -25,6 +25,7 @@ data/vectordb/*
 # IDE
 .vscode/
 .idea/
+.chainlit/
 
 # OS
 .DS_Store

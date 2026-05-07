@@ -1,1 +1,1 @@
-"""StudyMind Streamlit frontend."""
+"""StudyMind Chainlit frontend."""
