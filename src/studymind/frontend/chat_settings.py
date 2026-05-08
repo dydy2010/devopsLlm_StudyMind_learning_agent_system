@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import chainlit as cl
 from chainlit.input_widget import Select, TextInput
+
 from .provider_models import PROVIDER_MODELS
 
 
-async def chat_settings(provider="Ollama Local"):
+async def chat_settings(provider="ollama-local"):
     """Renders chat settings with model list tailored to the given provider."""
     models = PROVIDER_MODELS[provider]
     settings = await cl.ChatSettings(
@@ -11,13 +14,7 @@ async def chat_settings(provider="Ollama Local"):
             Select(
                 id="provider",
                 label=f"{provider}",
-                values=[
-                    "Anthropic",
-                    "OpenAI",
-                    "Gemini",
-                    "Ollama Cloud",
-                    "Ollama Local"
-                ],
+                values=["anthropic", "openai", "gemini", "ollama-cloud", "ollama-local"],
                 initial_value=provider,
             ),
             Select(
