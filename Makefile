@@ -8,7 +8,7 @@ ingest:
 	python -m studymind.rag.ingestion
 
 run:
-	chainlit run -w src/studymind/frontend/app.py
+	chainlit run app.py -w
 
 test:
 	pytest tests/unit -v
