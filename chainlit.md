@@ -11,6 +11,14 @@ StudyMind is your AI-powered study companion—precise, adaptive, and built for 
 
 ## Get Started
 1. Click **New Chat**.
-2. Select your **AI provider & model**.
-3. Tell me what you want to master and by when.
-4. Start studying. 🚀
+2. The bot will ask for your framework, proficiency level, and deadline.
+3. Start studying. 🚀
+
+## Commands
+- `reset` — Restart onboarding
+
+## Quick Actions (buttons)
+After onboarding you will see quick-action buttons for:
+📊 Overview | 🧠 Mind Map | 📝 Explain | 📅 Schedule | 📈 Progress | ❓ Quiz
+
+> ⚠️ **PoC Notice:** Some responses contain placeholder data while agent logic is under development.
