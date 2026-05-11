@@ -168,6 +168,16 @@ def test_past_deadline_returns_empty_plan(empty_rag) -> None:
     assert plan.sessions == []
 
 
+def test_no_new_study_sessions_when_horizon_is_one_day_away(empty_rag) -> None:
+    """When only 1 day remains (e.g. exam tomorrow), no new STUDY sessions
+    should be scheduled — a student shouldn't start a fresh topic the day
+    before their exam. Only REVIEW / RECAP sessions are acceptable then."""
+    session = _make_session(deadline_in_days=1)
+    plan = SchedulerAgent().run(session)
+    study_sessions = [s for s in plan.sessions if s.activity_type == ActivityType.STUDY]
+    assert study_sessions == [], "no new STUDY sessions expected with 1 day left"
+
+
 def test_no_duplicate_sessions(empty_rag) -> None:
     """No two sessions should share the same (date, topic, activity)."""
     session = _make_session(deadline_in_days=14)

@@ -201,6 +201,19 @@ def test_recommendation_blocks_uninitialised_session(rag_with_10_topics) -> None
     assert "onboarding" in report.recommendation.lower()
 
 
+def test_fresh_onboarded_session_is_ready_for_check_progress() -> None:
+    """A user who just onboarded (no topics yet) should be allowed to check
+    progress — they should see an empty report, not a misleading error."""
+    from studymind.core.schemas import UserIntent
+
+    session = SessionState(
+        framework="PyTorch",
+        target_level=ProficiencyLevel.BEGINNER,
+        deadline=date.today() + timedelta(days=14),
+    )
+    assert session.is_ready_for_intent(UserIntent.CHECK_PROGRESS) is True
+
+
 # ── markdown rendering ───────────────────────────────────────────────────────
 
 

@@ -199,8 +199,7 @@ class SessionState:
             return self.is_initialised()
 
         if resolved_intent == UserIntent.CHECK_PROGRESS:
-            has_activity = bool(self.topics_covered or self.performance)
-            return self.is_initialised() and has_activity
+            return self.is_initialised()
 
         return False
 

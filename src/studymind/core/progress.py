@@ -41,6 +41,24 @@ _MIN_ATTEMPTS_FOR_CLASSIFICATION: int = 2
 def build_report(session: SessionState, today: date | None = None) -> ProgressReport:
     """Construct a ProgressReport from the current session state.
 
+    All data comes purely from SessionState — no LLM, no network calls.
+    The full data flow is:
+
+        session.topics_covered + get_framework_topics()
+            → completion_pct    (division)
+        session.performance (score < 0.6, attempts >= 2)
+            → weak_areas        (list filter)
+        session.performance (score >= 0.8, attempts >= 2)
+            → strong_areas      (list filter)
+        session.activity_dates
+            → streak            (consecutive-day count)
+        session.deadline
+            → days_until_deadline (date subtraction)
+        session.exam_registry
+            → next_exam         (min by date)
+        all of the above
+            → recommendation    (if/elif template, no generation)
+
     Args:
         session: The user's SessionState.
         today: Optional override for "today" — useful in tests.

@@ -131,8 +131,11 @@ class SchedulerAgent(BaseAgent):
         sessions: list[ScheduledSession] = []
 
         # 1. Schedule new topics one-per-day, plus their Ebbinghaus reviews.
+        # Skip entirely when only 1 day is left: starting a brand-new topic the
+        # day before an exam (or deadline) is poor study practice. Reviews and
+        # RECAP sessions (steps 2–4) still run on that final day.
         for day_offset, topic in enumerate(new_topics):
-            if day_offset >= days_available:
+            if day_offset >= days_available or days_available <= 1:
                 break
             study_date = today + timedelta(days=day_offset)
             sessions.append(

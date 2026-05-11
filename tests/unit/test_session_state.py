@@ -54,14 +54,13 @@ def test_is_ready_for_intent_requires_initialisation_for_schedule() -> None:
     assert not_initialised.is_ready_for_intent(UserIntent.SCHEDULE_SESSION) is False
 
 
-def test_is_ready_for_intent_check_progress_requires_activity() -> None:
-    """Progress checks need both onboarding data and some recorded activity."""
-    state = _make_state(initialised=True)
+def test_is_ready_for_intent_check_progress_requires_initialisation_only() -> None:
+    """Progress checks should work after onboarding, even with no activity yet."""
+    initialised = _make_state(initialised=True)
+    not_initialised = _make_state(initialised=False)
 
-    assert state.is_ready_for_intent(UserIntent.CHECK_PROGRESS) is False
-
-    state.update_topics_covered("autograd")
-    assert state.is_ready_for_intent(UserIntent.CHECK_PROGRESS) is True
+    assert initialised.is_ready_for_intent(UserIntent.CHECK_PROGRESS) is True
+    assert not_initialised.is_ready_for_intent(UserIntent.CHECK_PROGRESS) is False
 
 
 def test_is_ready_for_intent_unknown_string_returns_false() -> None:
