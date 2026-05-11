@@ -1,0 +1,22 @@
+# TODO: implement full CI/CD pipeline
+# Placeholder — to be completed by the CI/CD responsible teammate
+
+name: CI
+
+on:
+  push:
+    branches: ["main", "dev"]
+  pull_request:
+    branches: ["main", "dev"]
+
+jobs:
+  placeholder:
+    name: Placeholder Job
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # TODO: add lint job (ruff check + ruff format)
+      # TODO: add unit test job (pytest tests/unit)
+      # TODO: add Docker build job

@@ -1,0 +1,6 @@
+# TODO: complete this file when the Dockerfile is implemented
+# Placeholder — to be completed by the CI/CD responsible teammate
+
+.env
+.git/
+__pycache__/
