@@ -282,3 +282,69 @@ def test_check_progress_response_attaches_structured_report(empty_rag) -> None:
     assert response.progress_report is not None
     assert "Completion:" in response.message
     assert "📊" in response.message
+
+
+# ── compact conversation-history storage for artefact intents ────────────────
+
+
+def test_schedule_session_stores_compact_summary_in_history(empty_rag) -> None:
+    """The full markdown plan must NOT bloat conversation_history."""
+    session = _make_ready_session()
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator())
+
+    response = agent.run("schedule my learning", session)
+
+    # User-facing message stays full.
+    assert len(response.message) > 200
+    # Stored history is a short one-liner, not the full table.
+    last_assistant_msg = session.conversation_history[-1]
+    assert last_assistant_msg["role"] == "assistant"
+    assert len(last_assistant_msg["content"]) < 200
+    assert "Generated a learning plan" in last_assistant_msg["content"]
+
+
+def test_check_progress_stores_compact_summary_in_history(empty_rag) -> None:
+    """Progress reports go in compact form to history."""
+    session = _make_ready_session()
+    session.update_topics_covered("Autograd")
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator())
+
+    response = agent.run("how am i doing", session)
+
+    last_assistant_msg = session.conversation_history[-1]
+    assert "Progress" in last_assistant_msg["content"]
+    assert "streak" in last_assistant_msg["content"]
+    # Compact form must not contain the markdown table characters.
+    assert "Completion:" not in last_assistant_msg["content"]
+    assert len(last_assistant_msg["content"]) < 200
+
+
+def test_list_exams_stores_only_headline_in_history() -> None:
+    """LIST_EXAMS table can be huge — history keeps only the heading line."""
+    session = _make_ready_session()
+    for i in range(5):
+        session.add_exam(
+            ExamEntry(
+                subject=f"Exam{i}",
+                exam_date=date.today() + timedelta(days=i + 1),
+                topics=[f"t{j}" for j in range(5)],
+            )
+        )
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    response = agent.run("list exams", session)
+
+    last_assistant_msg = session.conversation_history[-1]
+    assert "📆" in last_assistant_msg["content"]
+    assert "| Exam0" not in last_assistant_msg["content"]  # table rows excluded
+
+
+def test_non_artefact_intent_stores_full_message_in_history() -> None:
+    """Analyzer / mindmap / concept-card responses are short — keep them verbatim."""
+    session = _make_ready_session()
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    response = agent.run("give me an overview of autograd", session)
+
+    last_assistant_msg = session.conversation_history[-1]
+    assert last_assistant_msg["content"] == response.message

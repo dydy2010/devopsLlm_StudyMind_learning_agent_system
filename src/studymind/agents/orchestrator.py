@@ -33,6 +33,47 @@ if TYPE_CHECKING:
     from studymind.core.llm_client import StudyMindLLMClient
 
 
+# Intents whose response.message can be very long (multi-row markdown tables
+# or progress bars). For these we store a short placeholder in conversation
+# history so the LLM doesn't re-read kilobytes of stale artefacts every turn.
+# The full markdown remains in response.message for the current render.
+_ARTIFACT_INTENTS: set[UserIntent] = {
+    UserIntent.SCHEDULE_SESSION,
+    UserIntent.CHECK_PROGRESS,
+    UserIntent.LIST_EXAMS,
+}
+
+
+def _history_message(response: OrchestratorResponse) -> str:
+    """Compact summary of `response.message` for chat-history storage.
+
+    For artefact intents we synthesise a one-line placeholder from the
+    structured payload (LearningPlan / ProgressReport / exam count). This
+    keeps `session.conversation_history` small when it is later sent back
+    to the LLM as context.
+    """
+    if response.intent not in _ARTIFACT_INTENTS:
+        return response.message
+
+    if response.intent == UserIntent.SCHEDULE_SESSION:
+        n = len(response.learning_plan.sessions) if response.learning_plan else 0
+        return f"📅 Generated a learning plan with {n} session(s)."
+
+    if response.intent == UserIntent.CHECK_PROGRESS:
+        r = response.progress_report
+        if r is not None:
+            return (
+                f"📊 Progress: {r.completion_percentage:.0f}% complete, "
+                f"streak {r.study_streak} day(s), "
+                f"{len(r.weak_areas)} weak area(s)."
+            )
+        return "📊 Progress report generated."
+
+    # LIST_EXAMS: keep the headline only.
+    first_line = response.message.split("\n", 1)[0]
+    return first_line
+
+
 class OrchestratorAgent(BaseAgent):
     """Classifies user intent and delegates to specialised agents.
 
@@ -56,16 +97,22 @@ class OrchestratorAgent(BaseAgent):
         |
         +-> EXPLAIN_CONCEPT ------> Analyzer -> Generator.generate_concept_card
         |
-        +-> SCHEDULE_SESSION -----> Scheduler
+        +-> SCHEDULE_SESSION -----> Scheduler -> markdown table
         |
-        +-> CHECK_PROGRESS -------> SessionState summary
+        +-> CHECK_PROGRESS -------> ProgressTracker -> markdown report
+        |
+        +-> REGISTER_EXAM --------> exam_parser -> session.add_exam
+        |
+        +-> LIST_EXAMS -----------> session.list_exams -> markdown table
+        |
+        +-> REMOVE_EXAM ----------> exam_parser -> session.remove_exam
         |
         +-> PRACTICE_MCQ ---------> placeholder for now
         |
         +-> UNKNOWN --------------> fallback message
             |
             v
-        save conversation turn
+        save conversation turn (compact summary for artefact intents)
             |
             v
         return OrchestratorResponse
@@ -256,5 +303,10 @@ class OrchestratorAgent(BaseAgent):
             response = OrchestratorResponse(intent=intent, message=message)
 
         # Step 4: always save the turn so later requests have short chat memory.
-        session.add_conversation_turn(user_message, response.message, response.intent)
+        # We store a compact summary for artefact intents (plans, reports, exam
+        # tables) so the LLM context stays small; the full markdown is still
+        # available to the caller via `response.message`.
+        session.add_conversation_turn(
+            user_message, _history_message(response), response.intent
+        )
         return response
