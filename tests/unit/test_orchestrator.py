@@ -5,15 +5,25 @@ These tests verify the MVP orchestrator contract:
 - route to the expected downstream dependency
 - update session state where needed
 - fail safely when setup is incomplete or the request is unknown
+- exam-registry intents (register / list / remove)
+- SCHEDULE_SESSION and CHECK_PROGRESS render markdown in response.message
 """
 
-from datetime import date
+from __future__ import annotations
+
+import sys
+from datetime import date, timedelta
+from types import ModuleType
+from unittest.mock import MagicMock
+
+import pytest
 
 from studymind.agents.orchestrator import OrchestratorAgent
 from studymind.core.schemas import (
     ActivityType,
     AnalyzerOutput,
     ConceptCard,
+    ExamEntry,
     LearningPlan,
     MindMapOutput,
     ProficiencyLevel,
@@ -21,6 +31,16 @@ from studymind.core.schemas import (
     UserIntent,
 )
 from studymind.core.session_state import SessionState
+
+
+@pytest.fixture
+def empty_rag(monkeypatch) -> None:
+    """Inject an empty fake RAG so scheduler/progress paths can run."""
+    fake_store = MagicMock()
+    fake_store.get_all_documents.return_value = []
+    fake_module = ModuleType("studymind.rag.vector_store")
+    fake_module.VectorStore = MagicMock(return_value=fake_store)
+    monkeypatch.setitem(sys.modules, "studymind.rag.vector_store", fake_module)
 
 
 class _FakeAnalyzer:
@@ -122,3 +142,143 @@ def test_run_requires_initialisation_for_schedule() -> None:
 
     assert response.intent == UserIntent.UNKNOWN
     assert "onboarding" in response.message.lower()
+
+
+# ── exam-registry intents ────────────────────────────────────────────────────
+
+
+def test_classify_register_exam_intent() -> None:
+    """Messages starting with 'register exam' must classify as REGISTER_EXAM."""
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+    assert (
+        agent.classify_intent("register exam: DL, date: 2026-06-15, topics: CNN")
+        == UserIntent.REGISTER_EXAM
+    )
+
+
+def test_classify_list_exams_intent() -> None:
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+    assert agent.classify_intent("show my exams") == UserIntent.LIST_EXAMS
+
+
+def test_register_exam_adds_entry_to_session() -> None:
+    """A valid register-exam command persists the entry in session.exam_registry."""
+    session = _make_ready_session()
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    target_date = (date.today() + timedelta(days=20)).isoformat()
+    response = agent.run(
+        f"register exam: Deep Learning, date: {target_date}, topics: CNN, RNN",
+        session,
+    )
+
+    assert response.intent == UserIntent.REGISTER_EXAM
+    assert len(session.exam_registry) == 1
+    assert session.exam_registry[0].subject == "Deep Learning"
+    assert "Deep Learning" in response.message
+
+
+def test_register_exam_with_bad_format_returns_hint() -> None:
+    """Bad format returns the format hint without modifying state."""
+    session = _make_ready_session()
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    response = agent.run("register exam please", session)
+
+    assert response.intent == UserIntent.REGISTER_EXAM
+    assert session.exam_registry == []
+    assert "register exam" in response.message.lower()
+
+
+def test_register_exam_rejects_past_date() -> None:
+    """An exam date in the past must be rejected with a clear message."""
+    session = _make_ready_session()
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    past_date = (date.today() - timedelta(days=5)).isoformat()
+    response = agent.run(
+        f"register exam: Past Exam, date: {past_date}, topics: t1", session
+    )
+
+    assert session.exam_registry == []
+    assert "past" in response.message.lower()
+
+
+def test_list_exams_when_empty_returns_helpful_message() -> None:
+    session = _make_ready_session()
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    response = agent.run("list exams", session)
+
+    assert response.intent == UserIntent.LIST_EXAMS
+    assert "no exams" in response.message.lower()
+
+
+def test_list_exams_renders_table() -> None:
+    session = _make_ready_session()
+    session.add_exam(
+        ExamEntry(
+            subject="Finals",
+            exam_date=date.today() + timedelta(days=5),
+            topics=["CNN", "RNN"],
+        )
+    )
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    response = agent.run("show my exams", session)
+
+    assert "Finals" in response.message
+    assert "| Subject" in response.message
+
+
+def test_remove_exam_removes_when_present() -> None:
+    session = _make_ready_session()
+    session.add_exam(
+        ExamEntry(subject="MLOps", exam_date=date.today() + timedelta(days=10))
+    )
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    response = agent.run("remove exam: MLOps", session)
+
+    assert response.intent == UserIntent.REMOVE_EXAM
+    assert session.exam_registry == []
+    assert "Removed" in response.message
+
+
+def test_remove_exam_with_unknown_subject_returns_not_found() -> None:
+    session = _make_ready_session()
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+
+    response = agent.run("remove exam: Nonexistent", session)
+
+    assert "No exam found" in response.message
+
+
+# ── markdown response payloads ───────────────────────────────────────────────
+
+
+def test_schedule_session_response_message_is_markdown_table(empty_rag) -> None:
+    """The scheduler response should now contain a self-contained markdown table."""
+    session = _make_ready_session()
+    # Use the real SchedulerAgent (not the fake) so we exercise the formatter.
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator())
+
+    response = agent.run("schedule my learning", session)
+
+    assert response.intent == UserIntent.SCHEDULE_SESSION
+    assert "| Date | Topic | Activity | Duration |" in response.message
+    assert response.learning_plan is not None
+
+
+def test_check_progress_response_attaches_structured_report(empty_rag) -> None:
+    """CHECK_PROGRESS should populate both the markdown message and the structured report."""
+    session = _make_ready_session()
+    session.update_topics_covered("Autograd")  # gives an active day
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator())
+
+    response = agent.run("how am i doing", session)
+
+    assert response.intent == UserIntent.CHECK_PROGRESS
+    assert response.progress_report is not None
+    assert "Completion:" in response.message
+    assert "📊" in response.message

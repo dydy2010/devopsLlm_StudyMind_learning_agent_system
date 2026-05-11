@@ -4,15 +4,33 @@ Owner: Dongyuan Gao
 
 Routes user messages to the appropriate agent and assembles the final
 OrchestratorResponse for the frontend.
+
+For scheduler and progress intents, the response message is a self-contained
+markdown block (table / progress bar) so the frontend can render it directly
+regardless of whether it streams through an LLM or not.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from studymind.core import progress as progress_tracker
+from studymind.core.exam_parser import (
+    REGISTER_FORMAT_HINT,
+    REMOVE_FORMAT_HINT,
+    parse_register_exam,
+    parse_remove_exam,
+)
 from studymind.core.schemas import OrchestratorResponse, UserIntent
 from studymind.core.session_state import SessionState
 
 from .analyzer import AnalyzerAgent
 from .base import BaseAgent
 from .generator import GeneratorAgent
-from .scheduler import SchedulerAgent
+from .scheduler import SchedulerAgent, format_plan_as_markdown
+
+if TYPE_CHECKING:
+    from studymind.core.llm_client import StudyMindLLMClient
 
 
 class OrchestratorAgent(BaseAgent):
@@ -58,11 +76,16 @@ class OrchestratorAgent(BaseAgent):
         analyzer: AnalyzerAgent | None = None,
         generator: GeneratorAgent | None = None,
         scheduler: SchedulerAgent | None = None,
+        llm_client: "StudyMindLLMClient | None" = None,
     ) -> None:
         # Dependency injection keeps this class easy to unit test.
         self.analyzer = analyzer or AnalyzerAgent()
         self.generator = generator or GeneratorAgent()
-        self.scheduler = scheduler or SchedulerAgent()
+        # If an LLM client is provided and no scheduler was injected, build a
+        # scheduler that can use it for optional polish (LLM enhancement is
+        # opt-in via SchedulerConfig.enable_llm_enhanced).
+        self.scheduler = scheduler or SchedulerAgent(llm_client=llm_client)
+        self.llm_client = llm_client
 
     def classify_intent(self, user_message: str) -> UserIntent:
         """Classify user intent with a deterministic keyword-based strategy.
@@ -73,6 +96,16 @@ class OrchestratorAgent(BaseAgent):
         text = user_message.strip().lower()
         if not text:
             return UserIntent.UNKNOWN
+
+        # Exam-registry intents are checked first so they win over the
+        # broader "schedule" keyword in messages like
+        # "register exam ... and schedule".
+        if "register exam" in text:
+            return UserIntent.REGISTER_EXAM
+        if any(k in text for k in ["remove exam", "delete exam"]):
+            return UserIntent.REMOVE_EXAM
+        if any(k in text for k in ["list exams", "show exams", "my exams", "show my exams"]):
+            return UserIntent.LIST_EXAMS
 
         if any(k in text for k in ["mindmap", "mind map", "mermaid"]):
             return UserIntent.GENERATE_MINDMAP
@@ -139,17 +172,68 @@ class OrchestratorAgent(BaseAgent):
 
             elif intent == UserIntent.SCHEDULE_SESSION:
                 plan = self.scheduler.run(session)
-                message = "Created a learning schedule up to your deadline."
-                response = OrchestratorResponse(intent=intent, message=message, learning_plan=plan)
+                # Self-contained markdown so the frontend can render directly.
+                message = format_plan_as_markdown(plan, session)
+                response = OrchestratorResponse(
+                    intent=intent, message=message, learning_plan=plan
+                )
 
             elif intent == UserIntent.CHECK_PROGRESS:
-                weak_areas = session.get_weak_areas()
-                covered = len(session.topics_covered)
-                weak_text = ", ".join(weak_areas) if weak_areas else "none"
-                message = (
-                    f"You have covered {covered} topic(s). "
-                    f"Current weak areas: {weak_text}."
+                report = progress_tracker.build_report(session)
+                message = progress_tracker.format_report_as_markdown(report, session)
+                response = OrchestratorResponse(
+                    intent=intent, message=message, progress_report=report
                 )
+
+            elif intent == UserIntent.REGISTER_EXAM:
+                exam = parse_register_exam(user_message)
+                if exam is None:
+                    message = REGISTER_FORMAT_HINT
+                elif exam.days_until() < 0:
+                    message = (
+                        f"⚠️ The date {exam.exam_date.isoformat()} is in the past. "
+                        "Please register an exam with a future date."
+                    )
+                else:
+                    session.add_exam(exam)
+                    topic_str = (
+                        f" ({len(exam.topics)} topic(s))" if exam.topics else ""
+                    )
+                    message = (
+                        f"✅ Registered exam **{exam.subject}** on "
+                        f"{exam.exam_date.isoformat()}{topic_str}."
+                    )
+                response = OrchestratorResponse(intent=intent, message=message)
+
+            elif intent == UserIntent.LIST_EXAMS:
+                exams = session.list_exams()
+                if not exams:
+                    message = "No exams registered yet. Use `register exam: ...` to add one."
+                else:
+                    rows = [
+                        "| Subject | Date | Days | Topics |",
+                        "|---------|------|------|--------|",
+                    ]
+                    for e in exams:
+                        topics_cell = ", ".join(e.topics) if e.topics else "—"
+                        rows.append(
+                            f"| {e.subject} | {e.exam_date.isoformat()} "
+                            f"| {e.days_until()} | {topics_cell} |"
+                        )
+                    message = "📆 **Your registered exams**\n\n" + "\n".join(rows)
+                response = OrchestratorResponse(intent=intent, message=message)
+
+            elif intent == UserIntent.REMOVE_EXAM:
+                subject = parse_remove_exam(user_message)
+                if subject is None:
+                    message = REMOVE_FORMAT_HINT
+                elif session.remove_exam(subject):
+                    message = f"✅ Removed exam **{subject}**."
+                else:
+                    message = (
+                        f"No exam found for subject **{subject}**. "
+                        "Use `list exams` to see what's registered."
+                    )
                 response = OrchestratorResponse(intent=intent, message=message)
 
             elif intent == UserIntent.PRACTICE_MCQ:
