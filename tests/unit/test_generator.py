@@ -142,7 +142,7 @@ class TestValidateMermaid:
 class TestGenerateMindmapHappyPath:
     """Query 1: PyTorch nn.Module hierarchy."""
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_pytorch_returns_mindmap_output(self, mock_llm, agent, pytorch_input):
         result = agent.generate_mindmap(pytorch_input)
 
@@ -150,12 +150,12 @@ class TestGenerateMindmapHappyPath:
         assert result.topic == "PyTorch nn.Module hierarchy"
         assert result.mermaid_source.startswith("mindmap")
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_pytorch_contains_root_node(self, mock_llm, agent, pytorch_input):
         result = agent.generate_mindmap(pytorch_input)
         assert "root((PyTorch))" in result.mermaid_source
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_pytorch_nodes_have_why_or_how_labels(self, mock_llm, agent, pytorch_input):
         result = agent.generate_mindmap(pytorch_input)
         # Every leaf line should contain [why: or [how:
@@ -170,7 +170,7 @@ class TestGenerateMindmapHappyPath:
                 "[why:" in line or "[how:" in line
             ), f"Node line missing 'why/how' annotation: {line!r}"
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_pytorch_llm_called_with_correct_system(self, mock_llm, agent, pytorch_input):
         agent.generate_mindmap(pytorch_input)
         _, kwargs = mock_llm.call_args
@@ -180,7 +180,7 @@ class TestGenerateMindmapHappyPath:
 
     """Query 2: Transformer attention."""
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(TRANSFORMER_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(TRANSFORMER_MERMAID))
     def test_transformer_returns_mindmap_output(self, mock_llm, agent, transformer_input):
         result = agent.generate_mindmap(transformer_input)
 
@@ -188,13 +188,13 @@ class TestGenerateMindmapHappyPath:
         assert result.topic == "Transformer attention"
         assert "root((Transformer))" in result.mermaid_source
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(TRANSFORMER_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(TRANSFORMER_MERMAID))
     def test_transformer_encoder_decoder_present(self, mock_llm, agent, transformer_input):
         result = agent.generate_mindmap(transformer_input)
         assert "Encoder" in result.mermaid_source
         assert "Decoder" in result.mermaid_source
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(TRANSFORMER_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(TRANSFORMER_MERMAID))
     def test_transformer_nodes_have_why_or_how_labels(self, mock_llm, agent, transformer_input):
         result = agent.generate_mindmap(transformer_input)
         node_lines = [
@@ -214,7 +214,7 @@ class TestGenerateMindmapHappyPath:
 
 class TestGenerateMindmapRetry:
     @patch(
-        "studymind.agents.generator.llm_call",
+        "studymind.agents.generator._llm_call",
         side_effect=[
             "Sorry, here is a mindmap:\n\nSome prose without a fence.",  # bad first
             _fenced(PYTORCH_MERMAID),  # good retry
@@ -227,7 +227,7 @@ class TestGenerateMindmapRetry:
         assert mock_llm.call_count == 2
 
     @patch(
-        "studymind.agents.generator.llm_call",
+        "studymind.agents.generator._llm_call",
         side_effect=[
             "No fence here.",  # bad first
             _fenced(PYTORCH_MERMAID),  # good retry
@@ -242,7 +242,7 @@ class TestGenerateMindmapRetry:
         assert "valid Mermaid mindmap block" in retry_prompt
 
     @patch(
-        "studymind.agents.generator.llm_call",
+        "studymind.agents.generator._llm_call",
         side_effect=[
             "No fence.",  # bad first
             "Still no fence.",  # bad retry
@@ -255,7 +255,7 @@ class TestGenerateMindmapRetry:
         assert mock_llm.call_count == 2
 
     @patch(
-        "studymind.agents.generator.llm_call",
+        "studymind.agents.generator._llm_call",
         side_effect=[
             "No fence.",
             "Still no fence.",
@@ -267,7 +267,7 @@ class TestGenerateMindmapRetry:
         assert "PyTorch nn.Module hierarchy" in str(exc_info.value)
 
     @patch(
-        "studymind.agents.generator.llm_call",
+        "studymind.agents.generator._llm_call",
         side_effect=[
             "No fence.",
             "Still no fence.",
@@ -283,13 +283,13 @@ class TestGenerateMindmapRetry:
 
 
 class TestGenerateMindmapLevel:
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_level_is_forwarded_to_prompt(self, mock_llm, agent, pytorch_input):
         agent.generate_mindmap(pytorch_input, level="advanced")
         first_prompt = mock_llm.call_args_list[0][0][0]
         assert "advanced" in first_prompt
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_default_level_is_beginner(self, mock_llm, agent, pytorch_input):
         agent.generate_mindmap(pytorch_input)
         first_prompt = mock_llm.call_args_list[0][0][0]
@@ -300,18 +300,18 @@ class TestGenerateMindmapLevel:
 
 
 class TestMindMapOutputContract:
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_output_is_string(self, mock_llm, agent, pytorch_input):
         result = agent.generate_mindmap(pytorch_input)
         assert isinstance(result.mermaid_source, str)
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_output_has_no_fence_wrapper(self, mock_llm, agent, pytorch_input):
         """mermaid_source must be the raw diagram, not wrapped in backticks."""
         result = agent.generate_mindmap(pytorch_input)
         assert "```" not in result.mermaid_source
 
-    @patch("studymind.agents.generator.llm_call", return_value=_fenced(PYTORCH_MERMAID))
+    @patch("studymind.agents.generator._llm_call", return_value=_fenced(PYTORCH_MERMAID))
     def test_output_topic_matches_input(self, mock_llm, agent, pytorch_input):
         result = agent.generate_mindmap(pytorch_input)
         assert result.topic == pytorch_input.topic

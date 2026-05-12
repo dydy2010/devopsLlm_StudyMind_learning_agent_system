@@ -14,11 +14,29 @@ from __future__ import annotations
 import re
 
 from studymind.core.exceptions import AgentError
-from studymind.core.llm_client import llm_call
+from studymind.core.llm_client import StudyMindLLMClient
 from studymind.core.schemas import AnalyzerOutput, ConceptCard, MindMapOutput
 from studymind.prompts import generator as prompts
 
 from .base import BaseAgent
+
+
+def _llm_call(prompt: str, *, system: str = "", temperature: float = 0.3) -> str:
+    """Thin wrapper around StudyMindLLMClient for single-turn text calls."""
+    client = StudyMindLLMClient(
+        provider="openai",
+        model_name="gpt-4o-mini",
+        api_key="",
+    )
+    messages = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+    return "".join(
+        chunk if isinstance(chunk, str) else chunk.get("content", "")
+        for chunk in client.chat(messages, stream=False)
+    )
+
 
 # Regex that extracts the content of a fenced ```mermaid … ``` block.
 _MERMAID_FENCE_RE = re.compile(
@@ -106,7 +124,7 @@ class GeneratorAgent(BaseAgent):
         )
 
         # --- First attempt ---
-        raw = llm_call(
+        raw = _llm_call(
             user_prompt,
             system=prompts.MINDMAP_SYSTEM,
             temperature=0.3,
@@ -121,7 +139,7 @@ class GeneratorAgent(BaseAgent):
 
         # --- Single retry ---
         retry_prompt = user_prompt + prompts.MINDMAP_RETRY_SUFFIX
-        raw = llm_call(
+        raw = _llm_call(
             retry_prompt,
             system=prompts.MINDMAP_SYSTEM,
             temperature=0.1,  # lower temp → more deterministic formatting
