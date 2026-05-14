@@ -2,28 +2,78 @@
 
 from __future__ import annotations
 
+import re
+
 import chainlit as cl
 
 from studymind.core.schemas import (
     MCQ,
     ConceptCard,
     LearningPlan,
-    MindMapOutput,
     OrchestratorResponse,
 )
+
+
+async def stream_response(stream) -> cl.Message:
+    """Stream tokens from an async generator to a Chainlit message."""
+    msg = cl.Message(content="")
+    await msg.send()
+
+    async for token in stream:
+        await msg.stream_token(token)
+
+    msg.update()
+    return msg
 
 
 async def render_overview(response: OrchestratorResponse) -> None:
     await cl.Message(content=response.message).send()
 
 
-async def render_mindmap(response: OrchestratorResponse) -> None:
-    if response.mindmap is None:
-        await cl.Message(content=response.message).send()
-        return
-    mm: MindMapOutput = response.mindmap
-    content = f"{response.message}\n\n```mermaid\n{mm.mermaid_source}\n```"
-    await cl.Message(content=content).send()
+def mermaid_to_html(mermaid_snippet: str) -> str:
+    """A helper function that takes a mermaid markdown code and
+    output a mermaid HTML snippet for plug-and-play use with Chainlit.
+
+    Args:
+        mermaid_snippet (str): a mermaid fenced code block ```mermaid ```
+            with valid mermaid mindmap code.
+
+    Returns:
+        html_string (str): a HTML string rendering the mermaid code."""
+    # Strip the ```mermaid ... ``` fences if present
+    clean = re.sub(
+        r"^```mermaid\s*|```$",
+        "",
+        mermaid_snippet.strip(),
+        flags=re.MULTILINE).strip()
+
+    # Placeholder in case mindmap has issue.
+    if not clean or not clean.startswith("mindmap"):
+        return """
+<html>
+<body style="background: #fff8f0; padding: 1rem; font-family: sans-serif; border-left: 4px solid #f97316;">
+  <p style="margin:0; color: #c2410c;">
+    ⚠️ The mind map could not be generated. Please try again or rephrase your request.
+  </p>
+</body>
+</html>
+"""
+
+    return f"""
+<html>
+<head>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({{ startOnLoad: true, theme: 'default' }});
+  </script>
+</head>
+<body style="background:white; padding: 1rem;">
+  <div class="mermaid">
+{clean}
+  </div>
+</body>
+</html>
+"""
 
 
 async def render_concept_card(response: OrchestratorResponse) -> None:
