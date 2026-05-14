@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from studymind.core.schemas import ProficiencyLevel, UserIntent
+from studymind.core.schemas import ExamEntry, ProficiencyLevel, UserIntent
 
 
 @dataclass
@@ -24,6 +24,7 @@ class TopicPerformance:
     topic: str
     attempts: int = 0
     correct: int = 0
+    last_attempted: date | None = None  # used by scheduler (spaced repetition) and progress (streak)
 
     @property
     def score(self) -> float:
@@ -52,6 +53,13 @@ class SessionState:
     topics_covered: list[str] = field(default_factory=list)
     performance: dict[str, TopicPerformance] = field(default_factory=dict)
 
+    # Exam checkpoints registered by the user (separate from `deadline`).
+    exam_registry: list[ExamEntry] = field(default_factory=list)
+
+    # Unique sorted list of dates on which the user did any activity.
+    # Used by the progress tracker for streak computation.
+    activity_dates: list[date] = field(default_factory=list)
+
     # Short rolling chat memory for orchestrator context.
     conversation_history: list[dict] = field(default_factory=list)
 
@@ -68,6 +76,52 @@ class SessionState:
         perf.attempts += 1
         if correct:
             perf.correct += 1
+        today = date.today()
+        perf.last_attempted = today
+        self._mark_activity(today)
+
+    def _mark_activity(self, day: date) -> None:
+        """Record that the user was active on the given day (deduplicated)."""
+        if day not in self.activity_dates:
+            self.activity_dates.append(day)
+            self.activity_dates.sort()
+
+    # ── exam registry ────────────────────────────────────────────────────────
+
+    def add_exam(self, exam: ExamEntry) -> None:
+        """Add or replace an exam entry by subject (case-insensitive)."""
+        existing = self._find_exam_index(exam.subject)
+        if existing is not None:
+            self.exam_registry[existing] = exam
+        else:
+            self.exam_registry.append(exam)
+
+    def remove_exam(self, subject: str) -> bool:
+        """Remove an exam by subject. Return True if something was removed."""
+        idx = self._find_exam_index(subject)
+        if idx is None:
+            return False
+        del self.exam_registry[idx]
+        return True
+
+    def list_exams(self) -> list[ExamEntry]:
+        """Return all exams sorted by date (earliest first)."""
+        return sorted(self.exam_registry, key=lambda e: e.exam_date)
+
+    def get_next_exam(self, today: date | None = None) -> ExamEntry | None:
+        """Return the next upcoming exam (today or later), or None."""
+        reference = today or date.today()
+        upcoming = [e for e in self.exam_registry if e.exam_date >= reference]
+        if not upcoming:
+            return None
+        return min(upcoming, key=lambda e: e.exam_date)
+
+    def _find_exam_index(self, subject: str) -> int | None:
+        target = subject.strip().casefold()
+        for i, exam in enumerate(self.exam_registry):
+            if exam.subject.strip().casefold() == target:
+                return i
+        return None
 
     def is_initialised(self) -> bool:
         """Return whether the minimum onboarding data is present."""
@@ -100,13 +154,18 @@ class SessionState:
             self.conversation_history = self.conversation_history[-max_messages:]
 
     def update_topics_covered(self, topic: str) -> None:
-        """Add a topic once, using case-insensitive deduplication."""
+        """Add a topic once, using case-insensitive deduplication.
+
+        Also marks today as an active day for streak tracking, since any
+        topic engagement counts as learning activity.
+        """
         normalised = topic.strip()
         if not normalised:
             return
         seen = {t.casefold() for t in self.topics_covered}
         if normalised.casefold() not in seen:
             self.topics_covered.append(normalised)
+        self._mark_activity(date.today())
 
     def is_ready_for_intent(self, intent: UserIntent | str) -> bool:
         """Return whether current state has enough data for a given intent."""
@@ -122,6 +181,15 @@ class SessionState:
         if resolved_intent in {UserIntent.GET_OVERVIEW, UserIntent.UNKNOWN}:
             return True
 
+        # Exam-registry intents do not require onboarding — the user can register
+        # exams before picking a framework. List/remove also work standalone.
+        if resolved_intent in {
+            UserIntent.REGISTER_EXAM,
+            UserIntent.LIST_EXAMS,
+            UserIntent.REMOVE_EXAM,
+        }:
+            return True
+
         if resolved_intent in {
             UserIntent.SCHEDULE_SESSION,
             UserIntent.GENERATE_MINDMAP,
@@ -131,8 +199,7 @@ class SessionState:
             return self.is_initialised()
 
         if resolved_intent == UserIntent.CHECK_PROGRESS:
-            has_activity = bool(self.topics_covered or self.performance)
-            return self.is_initialised() and has_activity
+            return self.is_initialised()
 
         return False
 
@@ -146,9 +213,23 @@ class SessionState:
             "deadline": self.deadline.isoformat() if self.deadline else None,
             "topics_covered": self.topics_covered,
             "performance": {
-                k: {"topic": v.topic, "attempts": v.attempts, "correct": v.correct}
+                k: {
+                    "topic": v.topic,
+                    "attempts": v.attempts,
+                    "correct": v.correct,
+                    "last_attempted": v.last_attempted.isoformat() if v.last_attempted else None,
+                }
                 for k, v in self.performance.items()
             },
+            "exam_registry": [
+                {
+                    "subject": e.subject,
+                    "exam_date": e.exam_date.isoformat(),
+                    "topics": list(e.topics),
+                }
+                for e in self.exam_registry
+            ],
+            "activity_dates": [d.isoformat() for d in self.activity_dates],
             "conversation_history": self.conversation_history,
         }
         return json.dumps(data, indent=2)
@@ -164,8 +245,24 @@ class SessionState:
             conversation_history=data.get("conversation_history", []),
         )
         for k, v in data.get("performance", {}).items():
-            tp = TopicPerformance(topic=v["topic"], attempts=v["attempts"], correct=v["correct"])
+            last_raw = v.get("last_attempted")
+            tp = TopicPerformance(
+                topic=v["topic"],
+                attempts=v["attempts"],
+                correct=v["correct"],
+                last_attempted=date.fromisoformat(last_raw) if last_raw else None,
+            )
             state.performance[k] = tp
+        for e in data.get("exam_registry", []):
+            state.exam_registry.append(
+                ExamEntry(
+                    subject=e["subject"],
+                    exam_date=date.fromisoformat(e["exam_date"]),
+                    topics=list(e.get("topics", [])),
+                )
+            )
+        for d in data.get("activity_dates", []):
+            state.activity_dates.append(date.fromisoformat(d))
         return state
 
     def save(self, path: Path) -> None:
