@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
-from typing import Literal
+from typing import Literal, TypeAlias
 
 from pydantic import BaseModel, Field
 
@@ -52,10 +52,69 @@ class ExamPriority(StrEnum):
 # ── Analyzer ───────────────────────────────────────────────────────────────────
 
 
+class SourceChunk(BaseModel):
+    """One retrieved documentation chunk with provenance and relevance.
+
+    Produced by `studymind.rag.retriever.retrieve()` and consumed by the
+    AnalyzerAgent. The `score` field carries the cross-encoder reranker logit
+    when the retriever was called with ``return_scores=True``; it is *None*
+    otherwise (e.g. in unit-test fixtures or legacy callers).
+
+    Treat ``score is None`` as "no relevance signal — assume in-scope". A
+    real numeric score is required to trigger the out-of-scope short-circuit.
+    """
+
+    text: str
+    source: str  # filename, e.g. "nn.md"
+    url: str  # original docs URL
+    section: str  # breadcrumb, e.g. "torch.nn > Linear"
+    score: float | None = None  # cross-encoder reranker logit; None if not requested
+
+
+# Narrow alias: the analyzer only ever produces / accepts these three intents.
+# Constraining the type at the boundary prevents callers from passing nonsense
+# values like UserIntent.REGISTER_EXAM and silently falling through to a default
+# template. mypy and Pydantic both reject the other seven UserIntent values at
+# call sites — illegal states are unrepresentable.
+AnalyzerIntent: TypeAlias = Literal[
+    UserIntent.GET_OVERVIEW,
+    UserIntent.GENERATE_MINDMAP,
+    UserIntent.EXPLAIN_CONCEPT,
+]
+
+
 class AnalyzerOutput(BaseModel):
+    """Structured output of the AnalyzerAgent.
+
+    Consumed directly by the Orchestrator (for the user-facing reply via
+    ``summary``) and by the Generator (for mind maps and concept cards). The
+    Orchestrator additionally uses ``topic`` to update ``SessionState.topics_covered``,
+    so it MUST be a canonical name from the framework's topic catalog — not
+    the raw user query.
+
+    Fields:
+        topic: Canonical topic name (e.g. ``"nn.Module"``, ``"Autograd"``).
+            Resolved via ``_canonicalize_topic()``.
+        summary: LLM-generated answer, calibrated to the learner's level
+            (BEGINNER/INTERMEDIATE/ADVANCED) and shaped by the requested intent.
+        source_chunks: Retrieved chunks with full provenance (citations) and
+            optional reranker scores. Empty when ``is_in_scope=False``.
+        is_in_scope: ``False`` when the max reranker score falls below
+            ``settings.out_of_scope_score_threshold``. Callers (Orchestrator)
+            short-circuit downstream agents in that case.
+        intent: Echo of the intent the Orchestrator passed to ``run()``. Used
+            by downstream components to know what shape ``summary`` has.
+        is_weak_area: ``True`` when the canonical topic appears in
+            ``session.get_weak_areas()``. Triggers extra reinforcement
+            retrieval and a stronger pedagogical tone in the summary.
+    """
+
     topic: str
     summary: str
-    source_chunks: list[str] = Field(default_factory=list)
+    source_chunks: list[SourceChunk] = Field(default_factory=list)
+    is_in_scope: bool = True
+    intent: AnalyzerIntent = UserIntent.GET_OVERVIEW
+    is_weak_area: bool = False
 
 
 # ── Generator ──────────────────────────────────────────────────────────────────
