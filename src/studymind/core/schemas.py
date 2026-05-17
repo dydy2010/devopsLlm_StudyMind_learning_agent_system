@@ -44,9 +44,9 @@ class UserIntent(StrEnum):
 
 
 class ExamPriority(StrEnum):
-    HIGH = "high"      # < 7 days away
+    HIGH = "high"  # < 7 days away
     MEDIUM = "medium"  # < 14 days away
-    LOW = "low"        # >= 14 days away
+    LOW = "low"  # >= 14 days away
 
 
 # ── Analyzer ───────────────────────────────────────────────────────────────────
@@ -122,9 +122,11 @@ class AnalyzerOutput(BaseModel):
 
 class ConceptCard(BaseModel):
     concept: str
-    description: str  # 2-3 sentences
-    code_example: str  # minimal Python snippet
-    related_concepts: list[str] = Field(default_factory=list)
+    definition: str  # 2-3 sentence definition
+    when_to_use: str  # 1-2 sentences on practical application
+    key_api: str  # most important classes/functions (prose or bullets)
+    code_example: str  # minimal runnable Python snippet
+    pitfall: str  # 1-2 sentences on the most common mistake
 
 
 class MindMapOutput(BaseModel):
