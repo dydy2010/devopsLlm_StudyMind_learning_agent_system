@@ -91,11 +91,15 @@ class OrchestratorAgent(BaseAgent):
         v                                 v
         route by intent               onboarding reminder
         |                                 |
-        +-> GET_OVERVIEW ---------> Analyzer
+        +-> GET_OVERVIEW ---------> Analyzer(session, intent=GET_OVERVIEW)
         |
-        +-> GENERATE_MINDMAP -----> Analyzer -> Generator.generate_mindmap
+        +-> GENERATE_MINDMAP -----> Analyzer(session, intent=GENERATE_MINDMAP)
+        |                           └ if not is_in_scope: return analyzer.summary
+        |                           └ else: Generator.generate_mindmap
         |
-        +-> EXPLAIN_CONCEPT ------> Analyzer -> Generator.generate_concept_card
+        +-> EXPLAIN_CONCEPT ------> Analyzer(session, intent=EXPLAIN_CONCEPT)
+        |                           └ if not is_in_scope: return analyzer.summary
+        |                           └ else: Generator.generate_concept_card
         |
         +-> SCHEDULE_SESSION -----> Scheduler -> markdown table
         |
@@ -197,25 +201,48 @@ class OrchestratorAgent(BaseAgent):
         try:
             # Step 3: route to the matching pipeline and assemble exactly one
             # primary payload field on the response.
+            #
+            # The Analyzer needs `session` (for framework, level, history,
+            # weak-areas) and the resolved `intent` (to pick the right summary
+            # template). When the user query is off-topic, `is_in_scope=False`
+            # and we short-circuit before invoking the Generator — there is
+            # nothing useful to build a mind map / concept card from.
             if intent == UserIntent.GET_OVERVIEW:
-                analysed = self.analyzer.run(user_message)
-                session.update_topics_covered(analysed.topic)
+                analysed = self.analyzer.run(
+                    user_message, session, intent=UserIntent.GET_OVERVIEW
+                )
+                if analysed.is_in_scope:
+                    session.update_topics_covered(analysed.topic)
                 message = analysed.summary
                 response = OrchestratorResponse(intent=intent, message=message)
 
             elif intent == UserIntent.GENERATE_MINDMAP:
-                analysed = self.analyzer.run(user_message)
-                session.update_topics_covered(analysed.topic)
-                mindmap = self.generator.generate_mindmap(analysed)
-                message = f"Generated a mind map for {mindmap.topic}."
-                response = OrchestratorResponse(intent=intent, message=message, mindmap=mindmap)
+                analysed = self.analyzer.run(
+                    user_message, session, intent=UserIntent.GENERATE_MINDMAP
+                )
+                if not analysed.is_in_scope:
+                    response = OrchestratorResponse(intent=intent, message=analysed.summary)
+                else:
+                    session.update_topics_covered(analysed.topic)
+                    mindmap = self.generator.generate_mindmap(analysed)
+                    message = f"Generated a mind map for {mindmap.topic}."
+                    response = OrchestratorResponse(
+                        intent=intent, message=message, mindmap=mindmap
+                    )
 
             elif intent == UserIntent.EXPLAIN_CONCEPT:
-                analysed = self.analyzer.run(user_message)
-                session.update_topics_covered(analysed.topic)
-                card = self.generator.generate_concept_card(user_message, analysed)
-                message = f"Prepared a concept card for {card.concept}."
-                response = OrchestratorResponse(intent=intent, message=message, concept_card=card)
+                analysed = self.analyzer.run(
+                    user_message, session, intent=UserIntent.EXPLAIN_CONCEPT
+                )
+                if not analysed.is_in_scope:
+                    response = OrchestratorResponse(intent=intent, message=analysed.summary)
+                else:
+                    session.update_topics_covered(analysed.topic)
+                    card = self.generator.generate_concept_card(user_message, analysed)
+                    message = f"Prepared a concept card for {card.concept}."
+                    response = OrchestratorResponse(
+                        intent=intent, message=message, concept_card=card
+                    )
 
             elif intent == UserIntent.SCHEDULE_SESSION:
                 plan = self.scheduler.run(session)

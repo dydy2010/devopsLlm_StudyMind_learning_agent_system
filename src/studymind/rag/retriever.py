@@ -82,7 +82,12 @@ def _lost_in_middle_order(docs: list[Document]) -> list[Document]:
     return left + right
 
 
-def retrieve(query: str, top_k: int | None = None) -> list[dict]:
+def retrieve(
+    query: str,
+    top_k: int | None = None,
+    *,
+    return_scores: bool = False,
+) -> list[dict]:
     """
     Retrieve the most relevant documentation chunks for a query.
 
@@ -93,9 +98,15 @@ def retrieve(query: str, top_k: int | None = None) -> list[dict]:
     Args:
         query:  The topic or question (e.g. 'PyTorch optimizers').
         top_k:  Number of chunks to return. Defaults to settings.retriever_top_k.
+        return_scores:  When True, each returned dict also contains a "score" key
+            with the cross-encoder reranker logit (typical range ~[-11, +11];
+            > 0 means relevant). The AnalyzerAgent needs this signal to detect
+            off-topic queries; legacy callers default to False to keep
+            backward compatibility (the field is simply absent then).
 
     Returns:
-        List of dicts with 'text', 'source', 'url', 'section' keys.
+        List of dicts with 'text', 'source', 'url', 'section' keys
+        (and 'score' when ``return_scores=True``).
 
     Raises:
         RAGError: If the vector store is unreachable or the search fails.
@@ -118,21 +129,33 @@ def retrieve(query: str, top_k: int | None = None) -> list[dict]:
         # Stage 2: cross-encoder reranking — score each (query, chunk) pair together
         reranker = _get_reranker()
         scores = reranker.predict([(query, doc.page_content) for doc in merged])
-        ranked = sorted(zip(scores, merged), key=lambda x: x[0], reverse=True)
-        top_docs = [doc for _, doc in ranked[:effective_top_k]]
+        ranked = sorted(zip(scores, merged), key=lambda x: x[0], reverse=True)[
+            :effective_top_k
+        ]
+        top_docs = [doc for _, doc in ranked]
+
+        # Build score lookup BEFORE lost-in-middle reordering drops the (score, doc)
+        # pairing. Object identity is stable across the reorder because the helper
+        # returns the same Document instances in a different order, so id(doc) is
+        # a safe key. Keeping _lost_in_middle_order's signature unchanged here
+        # avoids a wider refactor and preserves its single-purpose contract.
+        score_by_id: dict[int, float] = {id(doc): float(s) for s, doc in ranked}
 
         # Stage 3: lost-in-the-middle ordering
         reordered = _lost_in_middle_order(top_docs)
 
-        return [
-            {
+        out: list[dict] = []
+        for doc in reordered:
+            chunk = {
                 "text": doc.page_content,
                 "source": doc.metadata.get("source", ""),
                 "url": doc.metadata.get("url", ""),
                 "section": doc.metadata.get("section", ""),
             }
-            for doc in reordered
-        ]
+            if return_scores:
+                chunk["score"] = score_by_id[id(doc)]
+            out.append(chunk)
+        return out
     except RAGError:
         raise
     except Exception as exc:
