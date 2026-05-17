@@ -416,7 +416,8 @@ if analysed.is_in_scope:
 Always guard with `is_in_scope` — passing an out-of-scope `AnalyzerOutput`
 to the Generator will produce a mindmap or card built from irrelevant content.
 
-### For the Frontend (for Robin)
+### For the Frontend
+
 
 All three render functions are in `src/studymind/frontend/components.py`.
 Wire them to `OrchestratorResponse` fields in `app.py`:
@@ -526,12 +527,12 @@ vector store and LLM.
 4. **`test_orchestrator.py` — 2 pre-existing failures now visible.**
    `_FakeAnalyzer.run(self, query: str)` doesn't accept `session` or `intent`
    kwargs. Was hidden before by the ollama collection error; now visible since
-   the lazy import fix unblocked collection. Dongyuan needs to update
+   the lazy import fix unblocked collection.
    `_FakeAnalyzer` to match the real `AnalyzerAgent.run(message, session, intent=...)`
    signature.
 
 5. **`frontend/app.py` not yet wired.** `components.py` is implemented but
-   `app.py` is still a stub. Robin needs to read `OrchestratorResponse` fields
+   `app.py` is still a stub. needs to read `OrchestratorResponse` fields
    and call the right render function per intent (see §6 above for the pattern).
 
 6. **No streaming.** All LLM calls use `stream=False`. Fine for current
@@ -540,7 +541,7 @@ vector store and LLM.
 ### Suggested next steps
 
 - **Wire `frontend/app.py`** — plug `render_mermaid`, `render_concept_card`,
-  `render_mcqs` into the chat response display (Robin).
+  `render_mcqs` into the chat response display
 - **Add `related_concepts` to `ConceptCard`** — team decision needed (SM-022).
 - **Add concept card tests for `nn.Linear` and `DataLoader`** — complete AC coverage.
 - **Fix `_FakeAnalyzer` in `test_orchestrator.py`** —
