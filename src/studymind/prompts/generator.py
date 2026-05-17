@@ -68,29 +68,65 @@ Return ONLY the fenced ```mermaid … ``` block with no other text.
 
 # ── MCQ ───────────────────────────────────────────────────────────────────────
 
-MCQ_SYSTEM = (
-    "You are an expert technical educator. Generate high-quality multiple-choice questions."
-)
+MCQ_SYSTEM = """\
+You are an expert technical educator. Generate multiple-choice questions as a
+JSON array. Output ONLY the JSON — no prose, no markdown fences.
+
+Each element must have exactly these keys:
+  "question"      : string
+  "choices"       : {"A": ..., "B": ..., "C": ..., "D": ...}
+  "correct_answer": one of "A", "B", "C", "D"
+  "explanation"   : string (1-2 sentences)
+"""
 
 MCQ_USER_TEMPLATE = """\
-Generate {n} multiple-choice questions for the topic '{topic}'.
+Generate {n} multiple-choice questions about '{topic}' for a {level} learner.
 
-Context:
+Context (from official documentation):
 {summary}
 
-For each question provide A-D choices, the correct answer label, and a brief explanation.
+Rules:
+- Questions test understanding, not memorisation.
+- Wrong choices must be plausible but clearly incorrect on inspection.
+- Output ONLY the JSON array.
 """
+
+MCQ_RETRY_SUFFIX = "\n\nYour previous response was not valid JSON. Output ONLY the JSON array."
 
 # ── Concept card ──────────────────────────────────────────────────────────────
 
-CONCEPT_CARD_SYSTEM = (
-    "You are an expert technical educator. Explain concepts clearly with minimal code examples."
-)
+CONCEPT_CARD_SYSTEM = """\
+You are an expert technical educator. Produce a concept card with exactly
+five labeled sections in this exact format:
+
+## Definition
+<2-3 sentences explaining what the concept is>
+
+## When to Use
+<1-2 sentences on when and why a practitioner would use this>
+
+## Key API
+<2-4 bullet points naming the most important classes or functions and their roles>
+
+## Code
+```python
+<minimal runnable snippet — 12 lines max>
+```
+
+## Pitfall
+<1-2 sentences on the single most common mistake learners make>
+
+No other text before or after the five sections.
+"""
 
 CONCEPT_CARD_USER_TEMPLATE = """\
-Explain the concept '{concept}' in 2-3 sentences, provide a minimal Python code snippet,
-and list up to 3 related concepts.
+Create a concept card for '{concept}'.
 
-Context:
+Context (from official documentation):
 {summary}
 """
+
+CONCEPT_CARD_RETRY_SUFFIX = (
+    "\n\nYour previous response was missing one or more required sections. "
+    "Output exactly the five sections: Definition, When to Use, Key API, Code, Pitfall."
+)
