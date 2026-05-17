@@ -543,7 +543,7 @@ vector store and LLM.
   `render_mcqs` into the chat response display (Robin).
 - **Add `related_concepts` to `ConceptCard`** — team decision needed (SM-022).
 - **Add concept card tests for `nn.Linear` and `DataLoader`** — complete AC coverage.
-- **Fix `_FakeAnalyzer` in `test_orchestrator.py`** — update stub signature (Dongyuan).
+- **Fix `_FakeAnalyzer` in `test_orchestrator.py`** —
 - **Integration tests** — `tests/integration/test_generator.py` against real
   vector store and LLM.
 - **Expand RAG crawl** — add specific PyTorch doc pages for `nn.Transformer`,
