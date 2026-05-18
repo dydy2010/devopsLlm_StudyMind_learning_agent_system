@@ -63,7 +63,7 @@ class Settings(BaseSettings):
 
     chunk_size: int = Field(450, alias="CHUNK_SIZE")
     chunk_overlap: int = Field(50, alias="CHUNK_OVERLAP")
-    retriever_top_k: int = Field(5, alias="RETRIEVER_TOP_K")
+    retriever_top_k: int = Field(3, alias="RETRIEVER_TOP_K")
     reranker_model: str = Field(
         "cross-encoder/ms-marco-MiniLM-L-6-v2", alias="RERANKER_MODEL"
     )

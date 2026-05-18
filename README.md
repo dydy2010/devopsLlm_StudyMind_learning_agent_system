@@ -445,6 +445,7 @@ All other `.env` values (chunk size, retriever top-k, vector store path, ...) ha
 | `Connection refused` to `localhost:11434` (Path C) | SSH tunnel not running | Re-run the `ssh -N -L ...` command |
 | `model not found` | Model not pulled on the host where Ollama runs | `ollama pull <model>` on that host |
 | First reply slow, second fast | Cold model load | Normal — model stays warm via `OLLAMA_KEEP_ALIVE` |
+| Every reply takes 1–3+ minutes (local/remote Ollama) | Model is large and Analyzer sends many chunks | Lower `RETRIEVER_TOP_K=3` in `.env` (default is 3; raise to 5 only for fast cloud APIs) |
 | Path C tunnel keeps dropping | Wi-Fi sleep / NAT timeouts | Use `autossh -M 0 -N -L 11434:localhost:11434 ...` |
 
 ---
