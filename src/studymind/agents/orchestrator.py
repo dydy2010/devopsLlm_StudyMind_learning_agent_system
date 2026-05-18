@@ -33,14 +33,15 @@ if TYPE_CHECKING:
     from studymind.core.llm_client import StudyMindLLMClient
 
 
-# Intents whose response.message can be very long (multi-row markdown tables
-# or progress bars). For these we store a short placeholder in conversation
-# history so the LLM doesn't re-read kilobytes of stale artefacts every turn.
-# The full markdown remains in response.message for the current render.
+# Intents whose response.message can be very long (multi-row markdown tables,
+# progress bars, or large JSON payloads). For these we store a short placeholder
+# in conversation history so the LLM doesn't re-read kilobytes of stale
+# artefacts every turn. The full content remains in response for the caller.
 _ARTIFACT_INTENTS: set[UserIntent] = {
     UserIntent.SCHEDULE_SESSION,
     UserIntent.CHECK_PROGRESS,
     UserIntent.LIST_EXAMS,
+    UserIntent.PRACTICE_MCQ,
 }
 
 
@@ -127,7 +128,7 @@ class OrchestratorAgent(BaseAgent):
         analyzer: AnalyzerAgent | None = None,
         generator: GeneratorAgent | None = None,
         scheduler: SchedulerAgent | None = None,
-        llm_client: "StudyMindLLMClient | None" = None,
+        llm_client: StudyMindLLMClient | None = None,
     ) -> None:
         # Dependency injection keeps this class easy to unit test.
         self.analyzer = analyzer or AnalyzerAgent()
@@ -208,9 +209,7 @@ class OrchestratorAgent(BaseAgent):
             # and we short-circuit before invoking the Generator — there is
             # nothing useful to build a mind map / concept card from.
             if intent == UserIntent.GET_OVERVIEW:
-                analysed = self.analyzer.run(
-                    user_message, session, intent=UserIntent.GET_OVERVIEW
-                )
+                analysed = self.analyzer.run(user_message, session, intent=UserIntent.GET_OVERVIEW)
                 if analysed.is_in_scope:
                     session.update_topics_covered(analysed.topic)
                 message = analysed.summary
@@ -226,9 +225,7 @@ class OrchestratorAgent(BaseAgent):
                     session.update_topics_covered(analysed.topic)
                     mindmap = self.generator.generate_mindmap(analysed)
                     message = f"Generated a mind map for {mindmap.topic}."
-                    response = OrchestratorResponse(
-                        intent=intent, message=message, mindmap=mindmap
-                    )
+                    response = OrchestratorResponse(intent=intent, message=message, mindmap=mindmap)
 
             elif intent == UserIntent.EXPLAIN_CONCEPT:
                 analysed = self.analyzer.run(
@@ -248,9 +245,7 @@ class OrchestratorAgent(BaseAgent):
                 plan = self.scheduler.run(session)
                 # Self-contained markdown so the frontend can render directly.
                 message = format_plan_as_markdown(plan, session)
-                response = OrchestratorResponse(
-                    intent=intent, message=message, learning_plan=plan
-                )
+                response = OrchestratorResponse(intent=intent, message=message, learning_plan=plan)
 
             elif intent == UserIntent.CHECK_PROGRESS:
                 report = progress_tracker.build_report(session)
@@ -270,9 +265,7 @@ class OrchestratorAgent(BaseAgent):
                     )
                 else:
                     session.add_exam(exam)
-                    topic_str = (
-                        f" ({len(exam.topics)} topic(s))" if exam.topics else ""
-                    )
+                    topic_str = f" ({len(exam.topics)} topic(s))" if exam.topics else ""
                     message = (
                         f"✅ Registered exam **{exam.subject}** on "
                         f"{exam.exam_date.isoformat()}{topic_str}."
@@ -311,11 +304,17 @@ class OrchestratorAgent(BaseAgent):
                 response = OrchestratorResponse(intent=intent, message=message)
 
             elif intent == UserIntent.PRACTICE_MCQ:
-                message = (
-                    "MCQ generation is not wired yet in this branch. "
-                    "Try asking for a concept explanation first."
-                )
-                response = OrchestratorResponse(intent=intent, message=message)
+                # Use GET_OVERVIEW intent so the analyzer returns a well-formed
+                # paragraph suitable as context for MCQ generation. This avoids
+                # adding PRACTICE_MCQ to the narrow AnalyzerIntent alias.
+                analysed = self.analyzer.run(user_message, session, intent=UserIntent.GET_OVERVIEW)
+                if not analysed.is_in_scope:
+                    response = OrchestratorResponse(intent=intent, message=analysed.summary)
+                else:
+                    session.update_topics_covered(analysed.topic)
+                    mcqs = self.generator.generate_mcqs(analysed, session)
+                    message = f"Generated {len(mcqs)} practice questions for {analysed.topic}."
+                    response = OrchestratorResponse(intent=intent, message=message, mcqs=mcqs)
 
             else:
                 message = (
@@ -333,7 +332,5 @@ class OrchestratorAgent(BaseAgent):
         # We store a compact summary for artefact intents (plans, reports, exam
         # tables) so the LLM context stays small; the full markdown is still
         # available to the caller via `response.message`.
-        session.add_conversation_turn(
-            user_message, _history_message(response), response.intent
-        )
+        session.add_conversation_turn(user_message, _history_message(response), response.intent)
         return response
