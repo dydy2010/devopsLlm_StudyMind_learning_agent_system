@@ -7,9 +7,19 @@ from studymind.core.exceptions import AgentError
 from studymind.core.llm_client import StudyMindLLMClient
 from studymind.core.schemas import OrchestratorResponse, UserIntent
 from studymind.core.session_state import SessionState
-from studymind.frontend.renderers import mermaid_to_html, stream_response
+from studymind.frontend.renderers import (
+    render_concept_card,
+    render_mcq,
+    render_mindmap_as_image,
+    stream_response,
+    stream_string,
+    sync_to_async_gen,
+)
 
-_STREAMING_INTENT = {UserIntent.GET_OVERVIEW, UserIntent.EXPLAIN_CONCEPT}
+_STREAMING_INTENT = {UserIntent.SCHEDULE_SESSION, UserIntent.CHECK_PROGRESS}
+
+# TODO: UserIntent.EXPLAIN_CONCEPT = ConceptCard object.
+# TODO: UserIntent.PRACTICE_MCQ unimplemented
 
 
 async def route(
@@ -23,7 +33,7 @@ async def route(
     # Classify intent first so we can label steps accurately
     intent = orchestrator.classify_intent(user_message)
 
-    async with cl.Step(name="🧠 Orchestrator", type="run") as orch_step:
+    async with cl.Step(name="🧠 Orchestrator", type="run", default_open=True) as orch_step:
         orch_step.input = user_message
 
         if intent == UserIntent.GENERATE_MINDMAP:
@@ -35,7 +45,21 @@ async def route(
             if response is None:
                 return None  # error already shown to user
 
-        elif intent in (UserIntent.GET_OVERVIEW, UserIntent.EXPLAIN_CONCEPT):
+        elif intent == UserIntent.EXPLAIN_CONCEPT:
+            response = await _run_concept_pipeline(
+                user_message,
+                session,
+                orchestrator
+            )
+
+        elif intent == UserIntent.PRACTICE_MCQ:
+            response = await _run_mcq_pipeline(
+                user_message,
+                session,
+                orchestrator
+            )
+
+        elif intent in UserIntent.GET_OVERVIEW:
             response = await _run_analyzer_pipeline(
                 user_message,
                 session,
@@ -57,6 +81,15 @@ async def route(
                 orchestrator
             )
 
+        elif intent == UserIntent.REGISTER_EXAM:
+            response = await _run_register_exam_pipeline()
+
+        elif intent == UserIntent.LIST_EXAMS:
+            response = await _run_list_exam_pipeline()
+
+        elif intent == UserIntent.REMOVE_EXAM:
+            response = await _run_remove_exam_pipeline()
+
         else:
             # Lightweight intents (exam CRUD, unknown) — no sub-agent steps needed
             async with cl.Step(name="⚙️ Processing", type="tool") as step:
@@ -77,7 +110,7 @@ async def _run_analyzer_pipeline(
     intent: UserIntent,
     orchestrator: OrchestratorAgent,
 ):
-    async with cl.Step(name="🔍 Analyzer", type="retrieval") as step:
+    async with cl.Step(name="🔍 Analyzer", type="retrieval", default_open=True) as step:
         step.input = user_message
         response = await asyncio.to_thread(
             orchestrator.run,
@@ -95,12 +128,19 @@ async def _run_mindmap_pipeline(
     session: SessionState,
     orchestrator: OrchestratorAgent
 ):
-    async with cl.Step(name="🔍 Analyzer", type="retrieval") as step:
+    async with cl.Step(name="🔍 Analyzer", type="retrieval", default_open=True) as step:
         step.input = user_message
-        analysed = await asyncio.to_thread(orchestrator.analyzer.run, user_message)
-        step.output = analysed.summary
+        analysed = await asyncio.to_thread(orchestrator.analyzer.run, user_message, session)
+        if analysed.is_in_scope:
+            step.output = analysed.summary
+        else:
+            step.output = "No relevant information in context of knowledge base."
+            await cl.Message(
+                content=analysed.summary
+            ).send()
+            return None
 
-    async with cl.Step(name="🗺️ MindMap Generator", type="llm") as step:
+    async with cl.Step(name="🗺️ MindMap Generator", type="llm", default_open=True) as step:
         step.input = analysed.topic
         try:
             mindmap = await asyncio.to_thread(
@@ -127,12 +167,94 @@ async def _run_mindmap_pipeline(
     return response
 
 
+async def _run_concept_pipeline(
+    user_message: str,
+    session: SessionState,
+    orchestrator: OrchestratorAgent
+):
+    async with cl.Step(name="🔍 Analyzer", type="retrieval", default_open=True) as step:
+        step.input = user_message
+        analysed = await asyncio.to_thread(orchestrator.analyzer.run, user_message, session)
+        if analysed.is_in_scope:
+            step.output = analysed.summary
+        else:
+            step.output = "No relevant information in context of knowledge base."
+            await cl.Message(
+                content=analysed.summary
+            ).send()
+            return None
+
+    async with cl.Step(name="📘 Generating Concept Card", default_open=True) as step:
+        step.input = analysed.topic
+        card = await asyncio.to_thread(
+            orchestrator.generator.generate_concept_card(user_message, analysed)
+        )
+
+    # Manually assemble the response so orchestrator.run() is never called
+    session.update_topics_covered(analysed.topic)
+    response = OrchestratorResponse(
+        intent=UserIntent.EXPLAIN_CONCEPT,
+        message=f"Prepared a concept card for {card.concept}.",
+        concept_card=card
+    )
+    session.add_conversation_turn(
+        user_message, response.message, response.intent
+    )
+    return response
+
+
+
+async def _run_mcq_pipeline(
+    user_message: str,
+    session: SessionState,
+    orchestrator: OrchestratorAgent
+):
+    async with cl.Step(name="🔍 Analyzer", type="retrieval", default_open=True) as step:
+        step.input = user_message
+        analysed = await asyncio.to_thread(orchestrator.analyzer.run, user_message, session)
+        if analysed.is_in_scope:
+            step.output = analysed.summary
+        else:
+            step.output = "No relevant information in context of knowledge base."
+            await cl.Message(
+                content=analysed.summary
+            ).send()
+            return None
+
+    async with cl.Step(name="📝 Generating MCQ", default_open=True) as step:
+        step.input = analysed.topic
+        mcqs = await asyncio.to_thread(
+            orchestrator.generator.generate_mcqs, analysed, session
+        )
+
+    # Manually assemble the response so orchestrator.run() is never called
+    session.update_topics_covered(analysed.topic)
+    response = OrchestratorResponse(
+        intent=UserIntent.PRACTICE_MCQ,
+        message=f"Generated {len(mcqs)} practice questions for {analysed.topic}.",
+        mcqs=mcqs
+    )
+    session.add_conversation_turn(
+        user_message, response.message, response.intent
+    )
+    return response
+
+async def _run_remove_exam_pipeline():
+    raise NotImplementedError()
+
+
+async def _run_list_exam_pipeline():
+    raise NotImplementedError()
+
+async def _run_register_exam_pipeline():
+    raise NotImplementedError()
+
 async def _run_scheduler_pipeline(
     user_message: str,
     session: SessionState,
     orchestrator: OrchestratorAgent
 ):
-    async with cl.Step(name="📅 Scheduler", type="tool") as step:
+    async with cl.Step(name="📅 Scheduler", type="tool", default_open=True) as step:
         step.input = (
             f"Framework: {session.framework}, Deadline: {session.deadline}"
         )
@@ -148,7 +270,7 @@ async def _run_progress_pipeline(
     session: SessionState,
     orchestrator: OrchestratorAgent
 ):
-    async with cl.Step(name="📊 Progress Tracker", type="tool") as step:
+    async with cl.Step(name="📊 Progress Tracker", type="tool", default_open=True) as step:
         step.input = f"Topics covered: {len(session.topics_covered)}"
         response = await asyncio.to_thread(orchestrator.run, user_message, session)
         step.output = response.message[:200]
@@ -164,25 +286,27 @@ async def _render_response(
     """Route the OrchestratorResponse to the right Chainlit element."""
 
     if response.intent == UserIntent.GENERATE_MINDMAP and response.mindmap:
+        await render_mindmap_as_image(response)
 
-        msg = cl.Message(content=response.message)
-        msg.elements = [
-            cl.Text(
-                name="mindmap",
-                content=mermaid_to_html(response.mindmap.mermaid_source),
-                display="inline",
-                language="html",
-            )
-        ]
-        await msg.send()
+    elif response.intent == UserIntent.GET_OVERVIEW:
+        # Print summary as if it was generated on the fly.
+        await stream_string(response.message)
 
-    elif response.intent in _STREAMING_INTENT:
-        # LLM-Generated content to stream
-        stream = client.async_chat(
-            session.conversation_history, stream=True
-        )
-        await stream_response(stream)  # send stream of token
+    elif response.intent == UserIntent.EXPLAIN_CONCEPT:
+        card_string = render_concept_card(response)
+        await stream_string(response.message + card_string)
+
+    elif response.intent == UserIntent.PRACTICE_MCQ:
+        await stream_string(response.message)
+        await render_mcq(response)
+
+    elif response.intent == UserIntent.SCHEDULE_SESSION:
+        await stream_string(response.message)
+
+    elif response.intent == UserIntent.CHECK_PROGRESS:
+        await stream_string(response.message)
 
     else:
-        # Markdown tables, progress reports, plain text — all render natively
-        await cl.Message(content=response.message).send()
+        # unkown user intent - main model handles the response.
+        sync_stream = client.chat(session.conversation_history)
+        await stream_response(sync_to_async_gen(sync_stream))

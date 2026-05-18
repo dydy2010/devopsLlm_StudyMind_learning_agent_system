@@ -3,17 +3,29 @@ from pathlib import Path
 import chainlit as cl
 
 from studymind.agents.orchestrator import OrchestratorAgent
+from studymind.core.config import settings as pipeline_settings
 from studymind.core.llm_client import StudyMindLLMClient
 from studymind.core.session_state import SessionState
-from studymind.frontend.chat_settings import chat_settings
+from studymind.frontend.chat_settings import get_chat_settings
 from studymind.frontend.onboarding import onboarding
 from studymind.frontend.route import route
-from studymind.frontend.starters import set_starters
+from studymind.frontend.starters import _STARTER_MESSAGE, set_starters
+from studymind.rag.retriever import retrieve
 
 set_starters()  # Define Starters Options
 
 SESSION_DIR = Path(__file__).resolve().parents[3] / "data" / "sessions"
 
+def _prewarm_rag() -> None:
+   """Eagerly load embedding model, cross-encoder, and BM25 index at startup."""
+   try:
+       print("🔥 Pre-warming RAG pipeline (embedding + cross-encoder + BM25)...")
+       _ = retrieve("prewarm", top_k=1)
+       print("✅ RAG pipeline ready.")
+   except Exception as exc:
+       print("⚠️ RAG pre-warm skipped (store may be empty): %s", exc)
+
+_prewarm_rag()
 
 @cl.on_message  # this function will be called every time a user inputs a message in the UI
 async def main(message: cl.Message):
@@ -39,7 +51,7 @@ async def main(message: cl.Message):
         await onboarding(session_state)
 
         pending = cl.user_session.get("pending_message")
-        if pending:
+        if pending and pending in _STARTER_MESSAGE:
             cl.user_session.set("pending_message", None)
             await route(
                 user_message=pending,
@@ -68,11 +80,26 @@ async def on_chat_start():
     session_state = SessionState()  # Blank session state
     cl.user_session.set("session_state", session_state)
 
-    settings = await chat_settings()
+    # Set the chat settings
+    chat_settings = await get_chat_settings()
+    pipeline_settings.llm_provider = chat_settings["provider"]
+    pipeline_settings.llm_model = chat_settings["model"]
+    api_key = chat_settings["api_key"]
+    if chat_settings["provider"] == "anthropic":
+        pipeline_settings.anthropic_api_key = api_key
+    elif chat_settings["provider"] == "openai":
+        pipeline_settings.openai_api_key = api_key
+    elif chat_settings["provider"] == "gemini":
+        pipeline_settings.gemini_api_key = api_key
+    elif chat_settings["provider"] == "ollama-cloud":
+        pipeline_settings.ollama_api_key = api_key
+    else:
+        pipeline_settings.ollama_api_key == api_key
+
+    session_state.provider = chat_settings["provider"]
     client = StudyMindLLMClient(
-        provider=settings["provider"],
-        model_name=settings["model"],
-        api_key=settings["api_key"]
+        provider=chat_settings["provider"],
+        model_name=chat_settings["model"],
     )
     orchestrator = OrchestratorAgent(
         llm_client=client
@@ -84,19 +111,18 @@ async def on_chat_start():
 
 
 @cl.on_settings_edit
-async def on_settings_update(settings):
+async def on_settings_update(chat_settings):
     """Re-actualize the client parameter whenever
     they are modified."""
     current_provider = cl.user_session.get("provider")
-    new_provider = settings["provider"]
+    new_provider = chat_settings["provider"]
 
     if current_provider != new_provider:
-        settings = await chat_settings(provider=new_provider)
+        chat_settings = await chat_settings(provider=new_provider)
 
         # Update the client with the provider
         new_client = StudyMindLLMClient(
-            provider=settings["provider"],
-            model_name=settings["model"],
-            api_key=settings["api_key"]
+            provider=chat_settings["provider"],
+            model_name=chat_settings["model"],
         )
         cl.user_session.set("client", new_client)

@@ -6,7 +6,7 @@ from chainlit.input_widget import Select, TextInput
 from .provider_models import PROVIDER_MODELS
 
 
-async def chat_settings(provider="ollama-local"):
+async def get_chat_settings(provider="ollama-local"):
     """Renders chat settings with model list tailored to the given provider."""
     models = PROVIDER_MODELS[provider]
     settings = await cl.ChatSettings(

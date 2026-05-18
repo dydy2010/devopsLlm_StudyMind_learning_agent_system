@@ -2,16 +2,48 @@
 
 from __future__ import annotations
 
+import asyncio
+import os
 import re
+import tempfile
+from collections.abc import AsyncIterator
 
 import chainlit as cl
+import mermaid as md
+from mermaid.graph import Graph
 
 from studymind.core.schemas import (
-    MCQ,
-    ConceptCard,
     LearningPlan,
     OrchestratorResponse,
 )
+
+
+async def sync_to_async_gen(sync_gen) -> AsyncIterator[str]:
+    """Wrap a synchronous generator for use with async for."""
+    loop = asyncio.get_event_loop()
+    sentinel = object()
+
+    def next_item():
+        return next(sync_gen, sentinel)
+
+    while True:
+        item = await loop.run_in_executor(None, next_item)
+        if item is sentinel:
+            break
+        yield item
+
+
+async def stream_string(text: str, delay: float = 0.02):
+    """Stream a pre-existing string token by token."""
+    msg = cl.Message(content="")
+    await msg.send()
+
+    for char in text:
+        await msg.stream_token(char)
+        await asyncio.sleep(delay)  # Controls streaming speed
+
+    await msg.update()
+    return msg
 
 
 async def stream_response(stream) -> cl.Message:
@@ -26,9 +58,36 @@ async def stream_response(stream) -> cl.Message:
     return msg
 
 
-async def render_overview(response: OrchestratorResponse) -> None:
-    await cl.Message(content=response.message).send()
+async def render_mindmap_as_image(response: OrchestratorResponse) -> None:
+    raw = response.mindmap.mermaid_source
+    
+    # Strip fences if present
+    clean = re.sub(r"^```mermaid\s*|```$", "", raw.strip(), flags=re.MULTILINE).strip()
 
+    try:
+        graph = Graph("mindmap", clean)
+        diagram = md.Mermaid(graph)
+    except Exception:
+        await cl.Message(
+            content=(
+                "Sorry, some wrong happened during the mindmap rendering. "
+                "Please, try again!"
+            )
+        )
+
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+        tmp_path = f.name
+
+    diagram.to_png(tmp_path)  # renders via headless browser
+
+    await cl.Message(
+        content=response.message,
+        elements=[
+            cl.Image(name="mindmap", path=tmp_path, display="inline", size="large")
+        ]
+    ).send()
+
+    os.unlink(tmp_path)  # clean up
 
 def mermaid_to_html(mermaid_snippet: str) -> str:
     """A helper function that takes a mermaid markdown code and
@@ -75,20 +134,27 @@ def mermaid_to_html(mermaid_snippet: str) -> str:
 </html>
 """
 
+def render_concept_card(response) -> str:
+    card = response.card
+    card_string = f"""\
 
-async def render_concept_card(response: OrchestratorResponse) -> None:
-    if response.concept_card is None:
-        await cl.Message(content=response.message).send()
-        return
-    cc: ConceptCard = response.concept_card
-    content = (
-        f"{response.message}\n\n"
-        f"### 📇 {cc.concept}\n\n"
-        f"{cc.description}\n\n"
-        f"**Code example:**\n```python\n{cc.code_example}\n```\n\n"
-        f"**Related:** {', '.join(cc.related_concepts)}"
-    )
-    await cl.Message(content=content).send()
+    ## Definition
+    {card.definition}
+
+    ## When to Use
+    {card.when_to_use}
+
+    ## Key API
+    {card.key_api}
+
+    ## Code
+    {card.code_example}
+
+    ## Pitfall
+    {card.pitfall}
+    """
+    return card_string
+
 
 
 async def render_learning_plan(response: OrchestratorResponse) -> None:
@@ -113,32 +179,51 @@ async def render_learning_plan(response: OrchestratorResponse) -> None:
     await cl.Message(content="\n".join(lines)).send()
 
 
-async def render_progress(response: OrchestratorResponse) -> None:
-    await cl.Message(content=response.message).send()
-
 
 async def render_mcq(response: OrchestratorResponse) -> None:
-    if not response.mcqs:
-        await cl.Message(content=response.message).send()
-        return
-    await cl.Message(content=response.message).send()
-    for mcq in response.mcqs:
-        await _ask_single_mcq(mcq)
+    mcq = response.mcqs
 
+    # Format the question + choices as a nice markdown block
+    content = f"### {mcq.question}\n\n"
+    for letter, text in mcq.choices.items():
+        content += f"**{letter}.** {text}\n\n"
 
-async def _ask_single_mcq(mcq: MCQ) -> None:
-    choices_text = "\n".join(f"{k}) {v}" for k, v in mcq.choices.items())
-    question_msg = f"**{mcq.question}**\n\n{choices_text}\n\nReply with the letter (A, B, C, D)."
-    answer_res = await cl.AskUserMessage(content=question_msg, timeout=120).send()
-    user_answer = (answer_res or {}).get("output", "").strip().upper()
-    is_correct = user_answer == mcq.correct_answer.upper()
-    if is_correct:
-        feedback = f"✅ Correct!\n\n{mcq.explanation}"
-    else:
-        feedback = (
-            f"❌ Not quite. The correct answer was **{mcq.correct_answer}**.\n\n{mcq.explanation}"
+    # Build one action button per choice
+    actions = [
+        cl.Action(
+            name="mcq_answer",
+            value=letter,
+            label=f"{letter}. {text}",
         )
-    await cl.Message(content=feedback).send()
+        for letter, text in mcq.choices.items()
+    ]
+
+    # Ask the user to pick one
+    response = await cl.AskActionMessage(
+        content=content,
+        actions=actions,
+        timeout=120,
+    ).send()
+
+    if response is None:
+        await cl.Message(content="⏰ Time's up! No answer was selected.").send()
+        return None
+
+    chosen = response["value"]
+    is_correct = chosen == mcq.correct_answer
+
+    if is_correct:
+        await cl.Message(
+            content=f"✅ **Correct!** Well done.\n\n💡 {mcq.explanation}"
+        ).send()
+    else:
+        await cl.Message(
+            content=(
+                f"❌ **Incorrect.** You chose **{chosen}**.\n\n"
+                f"The correct answer is **{mcq.correct_answer}: {mcq.choices[mcq.correct_answer]}**.\n\n"
+                f"💡 {mcq.explanation}"
+            )
+        ).send()
 
 
 async def render_unknown(response: OrchestratorResponse) -> None:

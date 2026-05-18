@@ -68,7 +68,7 @@ class SchedulerAgent(BaseAgent):
 
     def __init__(
         self,
-        llm_client: "StudyMindLLMClient | None" = None,
+        llm_client: StudyMindLLMClient | None = None,
         config: SchedulerConfig | None = None,
     ) -> None:
         """Create a scheduler with optional LLM enhancement.

@@ -130,3 +130,21 @@ CONCEPT_CARD_RETRY_SUFFIX = (
     "\n\nYour previous response was missing one or more required sections. "
     "Output exactly the five sections: Definition, When to Use, Key API, Code, Pitfall."
 )
+
+CONCEPT_CARD_CHAT_OUTPUT = """\
+
+## Definition
+{definition}
+
+## When to Use
+{when_to_use}
+
+## Key API
+{key_api}
+
+## Code
+{code_example}
+
+## Pitfall
+{pitfall}
+"""

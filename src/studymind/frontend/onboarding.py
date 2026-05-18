@@ -69,7 +69,7 @@ async def onboarding(session: SessionState):
     cl.user_session.set("framework", framework)
 
     level = await ask_until_valid(
-        prompt="📈 Which proficiency level?",
+        prompt="📈 Which proficiency level? (beginner/intermediate/advanced)",
         validate_fn=proficiency_validator
     )
     cl.user_session.set("level", level)
@@ -81,9 +81,9 @@ async def onboarding(session: SessionState):
     cl.user_session.set("deadline", deadline_str)
 
     session.framework = framework
-    session.deadline = deadline_str
+    session.deadline = date.fromisoformat(deadline_str)
     session.target_level = level
-    session.add_system_prompt(framework, deadline_str, level)
+    session.add_system_prompt()  # Add to conversation history
     await cl.Message(
         content=(
             f"✅ All set! You're learning **{framework}**"

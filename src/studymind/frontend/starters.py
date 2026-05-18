@@ -1,5 +1,11 @@
 import chainlit as cl
 
+_STARTER_MESSAGE = [
+    "Explain PyTorch for a junior engineer.",
+    "Create a 1-week study plan to learn React from scratch.",
+    "Quiz me on Python object-oriented programming concepts.",
+    "Walk me through building a simple REST API with FastAPI."
+]
 
 @cl.set_starters
 async def set_starters():

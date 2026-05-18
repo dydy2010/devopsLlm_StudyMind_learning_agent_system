@@ -7,15 +7,17 @@ Owner: Robin Girardin
 # TODO: Update documentation
 
 import json
+from collections.abc import Generator
+from typing import Any, Literal, TypeAlias
 
 import anthropic
+import openai
 from google import genai
 from google.genai import types
-import openai
-from studymind.core.config import settings
-from studymind.core.exceptions import LLMError, UnsupportedProviderError
-from typing import Literal, TypeAlias, Generator, Any
 from ollama import Client
+
+from studymind.core.config import settings
+from studymind.core.exceptions import UnsupportedProviderError
 
 Provider: TypeAlias = Literal["openai", "anthropic", "ollama-local", "ollama-cloud", "google"]
 
@@ -137,7 +139,6 @@ class StudyMindLLMClient:
         self,
         provider: Provider,
         model_name: str,
-        api_key: str,
     ) -> None:
         """Initialize the LLM client for the selected provider.
 
@@ -288,11 +289,13 @@ class StudyMindLLMClient:
                 for tool in tools
             ]
 
+        system_instruction = next((m["content"] for m in messages if m["role"] == "system"), None)
         kwargs = {
             "model": self.model,
             "max_tokens": max_tokens,
             "messages": messages,
             "stream": stream,
+            "system": system_instruction,
         }
         if tools:
             kwargs["tools"] = anthropic_tools

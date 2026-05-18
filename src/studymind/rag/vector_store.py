@@ -9,12 +9,11 @@ Currently only Chroma is implemented; FAISS can be swapped in later.
 
 import logging
 
-from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
 
-from studymind.core.config import settings
 from studymind.core.exceptions import RAGError
+from studymind.rag.embeddings import get_embeddings
 
 logger = logging.getLogger(__name__)
 
@@ -33,13 +32,9 @@ class VectorStore:
             RAGError: If the store cannot be opened.
         """
         try:
-            embeddings = HuggingFaceEmbeddings(
-                model_name=settings.embedding_model,
-                encode_kwargs={"normalize_embeddings": True},
-            )
             self._store = Chroma(
                 persist_directory=path,
-                embedding_function=embeddings,
+                embedding_function=get_embeddings(),
             )
             logger.info("Opened vector store at %s", path)
         except Exception as exc:

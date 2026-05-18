@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 
 from studymind.core.schemas import ExamEntry, ProficiencyLevel, UserIntent
+from studymind.prompts.app import APP_SYSTEM
 
 
 @dataclass
@@ -126,6 +127,14 @@ class SessionState:
     def is_initialised(self) -> bool:
         """Return whether the minimum onboarding data is present."""
         return bool(self.framework and self.deadline)
+
+    def add_system_prompt(self) -> None:
+        system = APP_SYSTEM.format(
+            framework=self.framework,
+            deadline=self.deadline,
+            level=self.target_level,
+        )
+        self.conversation_history.insert(0, {"role": "system", "content": system})
 
     def add_conversation_turn(
         self,
