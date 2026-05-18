@@ -12,10 +12,7 @@ import chainlit as cl
 import mermaid as md
 from mermaid.graph import Graph
 
-from studymind.core.schemas import (
-    LearningPlan,
-    OrchestratorResponse,
-)
+from studymind.core.schemas import MCQ, LearningPlan, OrchestratorResponse
 
 
 async def sync_to_async_gen(sync_gen) -> AsyncIterator[str]:
@@ -135,7 +132,7 @@ def mermaid_to_html(mermaid_snippet: str) -> str:
 """
 
 def render_concept_card(response) -> str:
-    card = response.card
+    card = response.concept_card
     card_string = f"""\
 
     ## Definition
@@ -181,50 +178,68 @@ async def render_learning_plan(response: OrchestratorResponse) -> None:
 
 
 async def render_mcq(response: OrchestratorResponse) -> None:
-    mcq = response.mcqs
+    mcqs: list[MCQ] = response.mcqs
 
-    # Format the question + choices as a nice markdown block
-    content = f"### {mcq.question}\n\n"
-    for letter, text in mcq.choices.items():
-        content += f"**{letter}.** {text}\n\n"
+    if not mcqs:
+        await cl.Message(content="⚠️ No questions were generated.").send()
+        return
 
-    # Build one action button per choice
-    actions = [
-        cl.Action(
-            name="mcq_answer",
-            value=letter,
-            label=f"{letter}. {text}",
-        )
-        for letter, text in mcq.choices.items()
-    ]
+    score = 0
 
-    # Ask the user to pick one
-    response = await cl.AskActionMessage(
-        content=content,
-        actions=actions,
-        timeout=120,
-    ).send()
+    for i, mcq in enumerate(mcqs, start=1):
+        # Format question with index
+        content = f"**Question {i}/{len(mcqs)}**\n\n### {mcq.question}\n\n"
+        for letter, text in mcq.choices.items():
+            content += f"**{letter}.** {text}\n\n"
 
-    if response is None:
-        await cl.Message(content="⏰ Time's up! No answer was selected.").send()
-        return None
-
-    chosen = response["value"]
-    is_correct = chosen == mcq.correct_answer
-
-    if is_correct:
-        await cl.Message(
-            content=f"✅ **Correct!** Well done.\n\n💡 {mcq.explanation}"
-        ).send()
-    else:
-        await cl.Message(
-            content=(
-                f"❌ **Incorrect.** You chose **{chosen}**.\n\n"
-                f"The correct answer is **{mcq.correct_answer}: {mcq.choices[mcq.correct_answer]}**.\n\n"
-                f"💡 {mcq.explanation}"
+        actions = [
+            cl.Action(
+                name="mcq_answer",
+                payload={"value": letter},
+                label=f"{letter}. {text}",
             )
+            for letter, text in mcq.choices.items()
+        ]
+
+        res = await cl.AskActionMessage(
+            content=content,
+            actions=actions,
+            timeout=120,
         ).send()
 
+        if res is None:
+            await cl.Message(
+                content=(
+                    f"⏰ Time's up! The correct answer was **{mcq.correct_answer}:"
+                    "{mcq.choices[mcq.correct_answer]}**."
+                )
+            ).send()
+            continue  # move to next question rather than aborting the whole session
+
+        chosen = res["payload"]["value"]
+        is_correct = chosen == mcq.correct_answer
+
+        if is_correct:
+            score += 1
+            await cl.Message(
+                content=f"✅ **Correct!**\n\n💡 {mcq.explanation}"
+            ).send()
+        else:
+            await cl.Message(
+                content=(
+                    f"❌ **Incorrect.** You chose **{chosen}**.\n\n"
+                    f"The correct answer is **{mcq.correct_answer}:"
+                    f" {mcq.choices[mcq.correct_answer]}**.\n\n"
+                    f"💡 {mcq.explanation}"
+                )
+            ).send()
+
+    # Final score summary
+    pct = round(score / len(mcqs) * 100)
+    emoji = "🏆" if pct == 100 else "🎯" if pct >= 60 else "📚"
+    await cl.Message(
+        content=f"{emoji} **Quiz complete!** You scored **{score}/{len(mcqs)}** ({pct}%)."
+    ).send()
 
 async def render_unknown(response: OrchestratorResponse) -> None:
     await cl.Message(content=response.message).send()

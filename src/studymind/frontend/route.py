@@ -187,7 +187,7 @@ async def _run_concept_pipeline(
     async with cl.Step(name="📘 Generating Concept Card", default_open=True) as step:
         step.input = analysed.topic
         card = await asyncio.to_thread(
-            orchestrator.generator.generate_concept_card(user_message, analysed)
+            orchestrator.generator.generate_concept_card, user_message, analysed
         )
 
     # Manually assemble the response so orchestrator.run() is never called

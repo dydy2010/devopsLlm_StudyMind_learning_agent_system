@@ -64,18 +64,18 @@ async def onboarding(session: SessionState):
     cl.user_session.set("onboarded", True)
 
     framework = await ask_until_valid(
-        prompt="🧩 Which framework do you wish to learn?",
+        prompt="Which framework do you wish to learn?",
     )  # No particular validation for now
     cl.user_session.set("framework", framework)
 
     level = await ask_until_valid(
-        prompt="📈 Which proficiency level? (beginner/intermediate/advanced)",
+        prompt="Which proficiency level? (beginner/intermediate/advanced)",
         validate_fn=proficiency_validator
     )
     cl.user_session.set("level", level)
 
     deadline_str = await ask_until_valid(
-        prompt="📅 What is your target deadline? (`YYYY-MM-DD`)",
+        prompt="What is your target deadline? (`YYYY-MM-DD`)",
         validate_fn=date_validator,
     )
     cl.user_session.set("deadline", deadline_str)
@@ -86,7 +86,7 @@ async def onboarding(session: SessionState):
     session.add_system_prompt()  # Add to conversation history
     await cl.Message(
         content=(
-            f"✅ All set! You're learning **{framework}**"
+            f"All set! You're learning **{framework}**"
             f" up to **{level}** level"
             f" by **{deadline_str}**. "
             "Ask me anything."
