@@ -12,9 +12,14 @@ dependencies = [
     "faiss-cpu>=1.7.4",
     "google-genai>=1.74.0",
     "html2text>=2020.1.16",
-    "langchain>=0.2.0",
-    "langchain-community>=0.2.0",
-    "langchain-text-splitters>=0.2.0",
+    # LangChain 1.x ecosystem — the project code imports langchain_community,
+    # langchain_core, and langchain_text_splitters (never the top-level
+    # `langchain` meta-package). Pinning to <2 prevents accidental major-version
+    # breaks; pinning >=1 prevents pip from picking the older 0.x family which
+    # used to silently cascade-fail on resolution.
+    "langchain-community>=0.4,<0.5",
+    "langchain-core>=1.0,<2.0",
+    "langchain-text-splitters>=1.0,<2.0",
     "mermaid-py>=0.8.4",
     "ollama>=0.6.2",
     "openai>=1.20.0",
@@ -24,9 +29,9 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "rank-bm25>=0.2.2",
     "sentence-transformers>=2.7.0",
-    "streamlit>=1.35.0",
     "tenacity>=8.3.0",
     "tiktoken>=0.7.0",
+    "transformers>=4.40.0",
 ]
 
 [project.optional-dependencies]
@@ -66,14 +71,3 @@ markers = [
     "integration: marks tests as integration tests (require API keys)",
 ]
 asyncio_mode = "auto"
-
-[dependency-groups]
-dev = [
-    "mypy>=1.20.2",
-    "pre-commit>=4.6.0",
-    "pylint>=4.0.5",
-    "pytest>=9.0.3",
-    "pytest-asyncio>=1.3.0",
-    "pytest-mock>=3.15.1",
-    "ruff>=0.15.12",
-]

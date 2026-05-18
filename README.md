@@ -64,19 +64,41 @@ git clone <repo-url> && cd studymind
 ```bash
 mamba env create -f environment.yaml
 conda activate studymind
+make install
 ```
+
+> **Don't have conda or mamba?** Install Miniforge (includes both):
+>
+> | OS | Command |
+> |---|---|
+> | **macOS** (Homebrew) | `brew install --cask miniforge` |
+> | **Windows** | Download `.exe` from [GitHub releases](https://github.com/conda-forge/miniforge/releases) and run it |
+> | **Linux** | `wget https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh && bash Miniforge3-Linux-x86_64.sh` |
+>
+> Then close and reopen your terminal.
+>
+> **If `conda activate` says "Run 'conda init' first":**
+>
+> | Shell | Command |
+> |---|---|
+> | macOS / Linux (`zsh`) | `conda init zsh && source ~/.zshrc` |
+> | Linux (`bash`) | `conda init bash && source ~/.bashrc` |
+> | Windows (cmd) | `conda init cmd.exe` — then restart terminal |
+> | Windows (PowerShell) | `conda init powershell` — then restart terminal |
 
 If you only have `conda`:
 
 ```bash
 conda env create -f environment.yaml
 conda activate studymind
+make install
 ```
 
 If you have `uv`:
 
 ```bash
 uv sync
+make install
 ```
 
 **Option B — plain pip in a virtual environment** (pick the activate line for your OS):
@@ -101,9 +123,17 @@ Then install the package in editable mode:
 pip install -e ".[dev]"
 ```
 
-> **Heads-up:** plain `pip install -e ".[dev]"` only installs what's listed in `pyproject.toml`, which deliberately excludes the heavy RAG dependencies (LangChain, ChromaDB, sentence-transformers, ...). If you used Option B, also run `pip install -r requirements.txt` to pull those in. Option A (Conda/Mamba) installs everything in one go.
+> **Tip:** The `-e ".[dev]"` flag installs the package in *editable* mode plus all development dependencies (pytest, ruff, mypy, pre-commit). All runtime deps (LangChain, ChromaDB, sentence-transformers, crawl4ai, ...) are listed in `pyproject.toml` and install in the same step.
 
-> **Tip:** The `-e .[dev]` flag installs the package in *editable* mode plus all development dependencies (pytest, ruff, mypy, pre-commit).
+> **One-time extra step:** the web crawler used during ingestion needs Chromium. Run this once after installing:
+>
+> ```bash
+> crawl4ai-setup
+> ```
+>
+> `make install` does this for you automatically.
+
+> **If `make ingest` reports `ModuleNotFoundError` for a `langchain_*`, `crawl4ai`, or `html2text` package:** your venv was created from an older `pyproject.toml` before the team added these. Re-run `pip install -e ".[dev]"` inside the activated environment to pick up the new entries.
 
 ### 3. Install Git hooks (one-time)
 
@@ -123,16 +153,38 @@ pre-commit install
 cp .env.example .env
 ```
 
-Open `.env` and pick one of the three paths in the [LLM setup section](#llm-setup--pick-one-of-three-paths) below. The minimum, fastest setup is:
+> **⚠️ You MUST edit `.env` after copying.** It contains placeholder defaults. Pick **exactly one** of the three paths below and update the file.
+
+**Path A — Cloud API (easiest, ~2 min, needs API key)**
 
 ```bash
-# .env  — Anthropic Claude (cloud, easiest)
+# .env
 LLM_PROVIDER=anthropic
 LLM_MODEL=claude-sonnet-4-20250514
-ANTHROPIC_API_KEY=sk-ant-your-real-key
+ANTHROPIC_API_KEY=sk-ant-your-real-key-here
 ```
 
-Other tunables (chunk sizes, retriever top-k, vector-store backend) have sensible defaults — see `.env.example` for descriptions.
+**Path B — Local Ollama (free, runs on your laptop)**
+
+```bash
+# .env
+LLM_PROVIDER=ollama-local
+LLM_MODEL=qwen3:8b
+```
+
+> Install Ollama first: `curl -fsSL https://ollama.com/install.sh | sh`, then `ollama pull qwen3:8b`.
+
+**Path C — Remote Ollama (team GPU box via SSH tunnel)**
+
+```bash
+# .env
+LLM_PROVIDER=ollama-local
+LLM_MODEL=qwen3.6:27b
+```
+
+> See [Remote inference server](#path-c--remote-inference-server) below for the one-time SSH tunnel setup.
+
+Other settings (chunk sizes, retriever top-k, vector-store backend) have sensible defaults — see `.env.example` for descriptions.
 
 ### 5. Build the RAG index (first time only)
 
@@ -142,7 +194,9 @@ make ingest
 
 This downloads / scrapes the PyTorch docs, chunks them, creates embeddings, and persists the index to `data/vectordb/`.
 
-> **Note:** This step takes a few minutes and requires an internet connection + a working LLM endpoint (the embedding model is downloaded the first time).
+> **Note:** This step takes a few minutes and requires an internet connection (the embedding model is downloaded from HuggingFace the first time). No LLM API key is needed for this step.
+>
+> **Apple Silicon Macs:** The very first import of compiled libraries (`numpy`/`scipy`) can take 30–60 s with no visible output — **do not interrupt it**, the process is not frozen.
 
 ### 6. Launch the app
 
@@ -152,6 +206,8 @@ make run
 ```
 
 Then open your browser at `http://localhost:8000` (the URL is also printed in the terminal).
+
+> **Verify your setup:** After the UI loads, click the ⚙️ settings panel and confirm the provider and model match what you set in `.env`. If they differ, select the correct ones and click **Confirm**.
 
 ---
 
@@ -494,8 +550,8 @@ studymind/
 ├── .chainlit/config.toml       # Chainlit UI config
 ├── Makefile                    # Conveniences for install / run / test
 ├── pyproject.toml              # Package metadata, tool configs (ruff, mypy, pytest)
-├── environment.yaml            # Conda / Mamba environment spec (also installs RAG deps)
-├── requirements.txt            # Pip-only dependency list (RAG deps)
+├── environment.yaml            # Thin conda spec: python + faiss-cpu + `pip install -e ".[dev]"`
+├── uv.lock                     # Optional reproducibility lock (for `uv sync`)
 └── .pre-commit-config.yaml     # Git hooks (ruff, basic checks)
 ```
 
@@ -567,7 +623,7 @@ graph TD
 | Problem | Likely cause | Fix |
 |---------|--------------|-----|
 | `ModuleNotFoundError: studymind` | Package not installed in editable mode | Run `pip install -e ".[dev]"` inside the activated environment |
-| `ModuleNotFoundError: langchain_community` | RAG deps not installed (your env was built from `pyproject.toml` only, which doesn't list them) | Install via `environment.yaml` (`mamba env create -f environment.yaml`) or `pip install -r requirements.txt` |
+| `ModuleNotFoundError: langchain_community` / `html2text` / `crawl4ai` | Your venv was built from an older `pyproject.toml` before these were added | Re-run `pip install -e ".[dev]"` inside the activated environment |
 | `ANTHROPIC_API_KEY not set` (or similar) | `.env` missing the key for your selected `LLM_PROVIDER` | See [LLM setup](#llm-setup--pick-one-of-three-paths) — the key must match the provider |
 | `make: command not found` | Make not installed | Run the explicit command instead: `chainlit run app.py -w` |
 | `Connection refused` on `localhost:11434` | Ollama not running (Path B) or SSH tunnel down (Path C) | See [Troubleshooting cheat sheet](#troubleshooting-cheat-sheet) above |
