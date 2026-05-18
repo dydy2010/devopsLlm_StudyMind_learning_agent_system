@@ -92,7 +92,7 @@ async def on_chat_start():
         pipeline_settings.anthropic_api_key = api_key
     elif chat_settings["provider"] == "openai":
         pipeline_settings.openai_api_key = api_key
-    elif chat_settings["provider"] == "gemini":
+    elif chat_settings["provider"] == "google":
         pipeline_settings.gemini_api_key = api_key
     elif chat_settings["provider"] == "ollama-cloud":
         pipeline_settings.ollama_api_key = api_key

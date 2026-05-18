@@ -15,7 +15,7 @@ async def get_chat_settings(provider="ollama-local", model=None):
             Select(
                 id="provider",
                 label="Provider",
-                values=["anthropic", "openai", "gemini", "ollama-cloud", "ollama-local"],
+                values=["anthropic", "openai", "google", "ollama-cloud", "ollama-local"],
                 initial_value=provider,
             ),
             Select(

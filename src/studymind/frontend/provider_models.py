@@ -11,7 +11,7 @@ PROVIDER_MODELS = {
         "gpt-5.4-nano",
         "gpt-5.3-codex",
     ],
-    "gemini": [
+    "google": [
         "gemini-3.1-pro-preview",
         "gemini-3.1-flash-lite",
         "gemini-2.5-pro",
