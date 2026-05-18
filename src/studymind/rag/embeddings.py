@@ -19,12 +19,23 @@ from studymind.core.exceptions import RAGError
 
 logger = logging.getLogger(__name__)
 
+_embeddings: HuggingFaceEmbeddings | None = None
+
+
+def get_embeddings() -> HuggingFaceEmbeddings:
+    """Return a cached HuggingFaceEmbeddings instance (loaded once per process)."""
+    global _embeddings
+    if _embeddings is None:
+        _embeddings = HuggingFaceEmbeddings(
+            model_name=settings.embedding_model,
+            encode_kwargs={"normalize_embeddings": True},
+        )
+        logger.info("Embedding model loaded: %s", settings.embedding_model)
+    return _embeddings
+
 
 def _make_embeddings() -> HuggingFaceEmbeddings:
-    return HuggingFaceEmbeddings(
-        model_name=settings.embedding_model,
-        encode_kwargs={"normalize_embeddings": True},
-    )
+    return get_embeddings()
 
 
 def embed_and_persist(chunks: list[dict], store_path: str) -> None:

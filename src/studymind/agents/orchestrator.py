@@ -154,24 +154,25 @@ class OrchestratorAgent(BaseAgent):
         # "register exam ... and schedule".
         if "register exam" in text:
             return UserIntent.REGISTER_EXAM
-        if any(k in text for k in ["remove exam", "delete exam"]):
+        if any(k.lower() in text for k in ["remove exam", "delete exam"]):
             return UserIntent.REMOVE_EXAM
-        if any(k in text for k in ["list exams", "show exams", "my exams", "show my exams"]):
+        if any(k.lower() in text for k in ["list exams", "show exams", "my exams", "show my exams"]):
             return UserIntent.LIST_EXAMS
 
-        if any(k in text for k in ["mindmap", "mind map", "mermaid"]):
+        if any(k.lower() in text for k in ["mindmap", "mind map", "mermaid"]):
             return UserIntent.GENERATE_MINDMAP
-        if any(k in text for k in ["mcq", "quiz", "practice question"]):
+        if any(k.lower() in text for k in ["mcq", "quiz", "practice question"]):
             return UserIntent.PRACTICE_MCQ
-        if any(k in text for k in ["explain", "what is", "how does"]):
+        if any(k.lower() in text for k in ["explain", "what is", "how does"]):
             return UserIntent.EXPLAIN_CONCEPT
-        if any(k in text for k in ["progress", "weak area", "how am i doing"]):
+        if any(k.lower() in text for k in ["progress", "weak area", "how am i doing"]):
             return UserIntent.CHECK_PROGRESS
-        if any(k in text for k in ["schedule", "plan", "deadline", "next session"]):
+        if any(k.lower() in text for k in ["schedule", "plan", "deadline", "next session"]):
             return UserIntent.SCHEDULE_SESSION
-        if any(k in text for k in ["overview", "summary", "big picture"]):
+        if any(k.lower() in text for k in ["overview", "summary", "big picture"]):
             return UserIntent.GET_OVERVIEW
         return UserIntent.UNKNOWN
+
 
     def run(self, user_message: str, session: SessionState) -> OrchestratorResponse:
         """

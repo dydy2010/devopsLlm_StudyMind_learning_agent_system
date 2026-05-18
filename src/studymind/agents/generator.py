@@ -56,14 +56,9 @@ def _llm_call(prompt: str, *, system: str = "", temperature: float = 0.3) -> str
     """
     from studymind.core.llm_client import StudyMindLLMClient
 
-    provider = settings.llm_provider
-    api_key_attr = _API_KEY_FOR_PROVIDER.get(provider, "anthropic_api_key")
-    api_key = getattr(settings, api_key_attr, None) or ""
-
     client = StudyMindLLMClient(
-        provider=provider,
+        provider=settings.llm_provider,
         model_name=settings.llm_model,
-        api_key=api_key,
     )
 
     messages: list[dict[str, str]] = []
