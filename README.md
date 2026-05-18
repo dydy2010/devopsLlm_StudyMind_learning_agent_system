@@ -207,7 +207,7 @@ make run
 
 Then open your browser at `http://localhost:8000` (the URL is also printed in the terminal).
 
-> **Verify your setup:** After the UI loads, click the ⚙️ settings panel and confirm the provider and model match what you set in `.env`. If they differ, select the correct ones and click **Confirm**.
+> **The settings panel** is pre-configured from your `.env` file — no need to change anything unless you want to switch providers or models mid-session.
 
 ---
 

@@ -80,8 +80,11 @@ async def on_chat_start():
     session_state = SessionState()  # Blank session state
     cl.user_session.set("session_state", session_state)
 
-    # Set the chat settings
-    chat_settings = await get_chat_settings()
+    # Set the chat settings — default to .env values
+    chat_settings = await get_chat_settings(
+        provider=pipeline_settings.llm_provider,
+        model=pipeline_settings.llm_model,
+    )
     pipeline_settings.llm_provider = chat_settings["provider"]
     pipeline_settings.llm_model = chat_settings["model"]
     api_key = chat_settings["api_key"]
@@ -94,7 +97,7 @@ async def on_chat_start():
     elif chat_settings["provider"] == "ollama-cloud":
         pipeline_settings.ollama_api_key = api_key
     else:
-        pipeline_settings.ollama_api_key == api_key
+        pipeline_settings.ollama_api_key = api_key
 
     session_state.provider = chat_settings["provider"]
     client = StudyMindLLMClient(
@@ -111,18 +114,21 @@ async def on_chat_start():
 
 
 @cl.on_settings_edit
-async def on_settings_update(chat_settings):
+async def on_settings_update(new_settings):
     """Re-actualize the client parameter whenever
     they are modified."""
     current_provider = cl.user_session.get("provider")
-    new_provider = chat_settings["provider"]
+    new_provider = new_settings["provider"]
 
     if current_provider != new_provider:
-        chat_settings = await chat_settings(provider=new_provider)
+        new_settings = await get_chat_settings(
+            provider=new_provider,
+            model=new_settings.get("model"),
+        )
 
         # Update the client with the provider
         new_client = StudyMindLLMClient(
-            provider=chat_settings["provider"],
-            model_name=chat_settings["model"],
+            provider=new_settings["provider"],
+            model_name=new_settings["model"],
         )
         cl.user_session.set("client", new_client)

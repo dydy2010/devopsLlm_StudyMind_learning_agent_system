@@ -120,6 +120,7 @@ PROVIDER_MODELS = {
         "qwen3.5:9b",
         "qwen3.5:27b",
         "qwen3.5:35b",
+        "qwen3.6:27b",
         "qwen2.5:0.5b",
         "qwen2.5:1.5b",
         "qwen2.5:3b",

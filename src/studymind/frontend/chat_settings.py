@@ -6,22 +6,23 @@ from chainlit.input_widget import Select, TextInput
 from .provider_models import PROVIDER_MODELS
 
 
-async def get_chat_settings(provider="ollama-local"):
+async def get_chat_settings(provider="ollama-local", model=None):
     """Renders chat settings with model list tailored to the given provider."""
     models = PROVIDER_MODELS[provider]
+    initial_model = model if model in models else models[0]
     settings = await cl.ChatSettings(
         [
             Select(
                 id="provider",
-                label=f"{provider}",
+                label="Provider",
                 values=["anthropic", "openai", "gemini", "ollama-cloud", "ollama-local"],
                 initial_value=provider,
             ),
             Select(
                 id="model",
-                label=f"{provider}",
+                label="Model",
                 values=models,
-                initial_value=models[0],
+                initial_value=initial_model,
             ),
             TextInput(
                 id="api_key",

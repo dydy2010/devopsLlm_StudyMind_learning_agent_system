@@ -3,6 +3,7 @@
 install:
 	pip install -e ".[dev]"
 	pre-commit install
+	crawl4ai-setup        # one-time: installs Chromium for the web crawler
 
 ingest:
 	python -m studymind.rag.ingestion
