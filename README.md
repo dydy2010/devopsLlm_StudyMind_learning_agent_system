@@ -13,7 +13,7 @@ StudyMind ingests official framework documentation via a RAG pipeline, generates
 
 1. **Onboarding** — You pick a framework, a target proficiency level (beginner / intermediate / advanced), and a deadline.
 2. **Documentation ingestion** — The system downloads / scrapes the official docs, chunks them, embeds them, and stores them in a local vector database (ChromaDB or FAISS).
-3. **Roadmap generation** — The Analyzer retrieves relevant docs; the Generator Agent produces a Mermaid mind map and a day-by-day learning plan.
+3. **Roadmap generation** — The Analyzer retrieves relevant docs and summarises them; the Generator Agent produces a Mermaid mind map for the topic; the Scheduler Agent builds the day-by-day learning plan up to your deadline.
 4. **Practice** — The Generator creates multiple-choice questions and concept cards grounded in the docs. The Orchestrator routes chat messages to the right agent.
 5. **Tracking** — The Progress Tracker detects weak areas from MCQ results. The Scheduler recommends the next topics to study.
 
@@ -24,8 +24,8 @@ StudyMind ingests official framework documentation via a RAG pipeline, generates
 | Layer | Technology |
 |-------|------------|
 | Language | Python 3.11+ |
-| Packaging | `setuptools` + `pyproject.toml` (editable install) |
-| LLM client | Anthropic Claude (Sonnet), OpenAI optional |
+| Packaging | `hatchling` + `pyproject.toml` (editable install) |
+| LLM client | Anthropic Claude, OpenAI, Google Gemini, Ollama (local + cloud) |
 | RAG / embeddings | LangChain, ChromaDB / FAISS |
 | Web scraping | `crawl4ai`, `BeautifulSoup4`, `pypdf` |
 | Frontend | Chainlit |
@@ -36,24 +36,16 @@ StudyMind ingests official framework documentation via a RAG pipeline, generates
 
 ## Prerequisites
 
-StudyMind is an Agentic Workflow that supports various providers.
-As we aim to deliver StudyMind to a broader audience,
-the default provider choice is the local XXX.
+StudyMind is an agentic workflow that can run against several LLM providers (Anthropic, OpenAI, Google, or Ollama). You only need a working LLM endpoint of **one** of them — see [LLM setup — pick one of three paths](#llm-setup--pick-one-of-three-paths) below.
 
 - **Python 3.11 or newer**
 - **Git**
-- **make**
-- **(Optional) Conda / Mamba** — strongly recommended for environment isolation
-- **(Optional) API keys:**
-  - `ANTHROPIC_API_KEY` - optional
-  - `OPENAI_API_KEY` - optional
-  - `OLLAMA_API_KEY` - optional
-  - `GEMINI_API_KEY` - optional
-
-`make` is a simple program that allows to run building, linting or bash command in general, easily.
-It is optional to use.
-If your wish to use it, you'll need to install it.
-Alternatively, you can just run the specified function inside `Makefile` manually.
+- **(Optional) `make`** — convenience targets for install / run / test. Without it, just run the commands inside `Makefile` directly.
+- **(Optional) Conda / Mamba / `uv`** — strongly recommended for environment isolation.
+- **An LLM endpoint** — exactly one of:
+  - A cloud API key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or `GEMINI_API_KEY`), **or**
+  - Ollama installed locally on your machine, **or**
+  - SSH access to a remote machine running Ollama on your LAN.
 
 ---
 
@@ -87,15 +79,29 @@ If you have `uv`:
 uv sync
 ```
 
-**Option B — plain pip in a virtual environment**
+**Option B — plain pip in a virtual environment** (pick the activate line for your OS):
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate        # Linux / macOS
-.venv\Scripts\activate            # Windows
+```
 
+```bash
+# Linux / macOS
+source .venv/bin/activate
+```
+
+```bat
+REM Windows (cmd.exe)
+.venv\Scripts\activate
+```
+
+Then install the package in editable mode:
+
+```bash
 pip install -e ".[dev]"
 ```
+
+> **Heads-up:** plain `pip install -e ".[dev]"` only installs what's listed in `pyproject.toml`, which deliberately excludes the heavy RAG dependencies (LangChain, ChromaDB, sentence-transformers, ...). If you used Option B, also run `pip install -r requirements.txt` to pull those in. Option A (Conda/Mamba) installs everything in one go.
 
 > **Tip:** The `-e .[dev]` flag installs the package in *editable* mode plus all development dependencies (pytest, ruff, mypy, pre-commit).
 
@@ -103,25 +109,30 @@ pip install -e ".[dev]"
 
 `pre-commit` is a python library that runs `ruff` (lint + format) and basic file checks on every commit.
 
-Once installed in your virtual environment, run the following command to setup the commit hooks.
+> **Skip this step if you ran `make install`** — the Makefile target already runs `pre-commit install` for you.
+
+Otherwise:
 
 ```bash
 pre-commit install
 ```
 
-### 4. Configure secrets
+### 4. Configure your LLM endpoint
 
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and replace the placeholder values. At minimum you need:
+Open `.env` and pick one of the three paths in the [LLM setup section](#llm-setup--pick-one-of-three-paths) below. The minimum, fastest setup is:
 
 ```bash
+# .env  — Anthropic Claude (cloud, easiest)
+LLM_PROVIDER=anthropic
+LLM_MODEL=claude-sonnet-4-20250514
 ANTHROPIC_API_KEY=sk-ant-your-real-key
 ```
 
-You can tweak other settings (model names, chunk sizes, vector-store backend) — see the `.env.example` comments for descriptions of each variable.
+Other tunables (chunk sizes, retriever top-k, vector-store backend) have sensible defaults — see `.env.example` for descriptions.
 
 ### 5. Build the RAG index (first time only)
 
@@ -129,22 +140,256 @@ You can tweak other settings (model names, chunk sizes, vector-store backend) �
 make ingest
 ```
 
-This downloads / scrapes the PyTorch docs, chunks them, creates embeddings, and persists the index to `data/vectordb`.
+This downloads / scrapes the PyTorch docs, chunks them, creates embeddings, and persists the index to `data/vectordb/`.
 
-> **Note:** This step can take a few minutes and requires an internet connection + working API keys.
+> **Note:** This step takes a few minutes and requires an internet connection + a working LLM endpoint (the embedding model is downloaded the first time).
 
 ### 6. Launch the app
 
 ```bash
 make run
-
-# OR
-
-chainlit run src/studymind/frontend/app.py -w
-# '-w' flag is for auto-reload
+# equivalent to: chainlit run app.py -w     (-w = auto-reload)
 ```
 
-Then open your browser at `http://localhost:8501`.
+Then open your browser at `http://localhost:8000` (the URL is also printed in the terminal).
+
+---
+
+## LLM setup — pick one of three paths
+
+The project doesn't care **where** the LLM runs, only that something speaks the right protocol. Three setup paths, ordered from easiest to most involved:
+
+| Path | Best for | Cost | Speed |
+|---|---|---|---|
+| **A. Cloud API** | Quick start, demos, no GPU needed | Pay per token | Fast |
+| **B. Local Ollama** | Free local development, offline work | Free | Limited by your laptop |
+| **C. Remote inference server** | Bigger models, team's shared GPU box | Free if box exists | Fast on LAN |
+
+All three plug into the same code. You only change `.env`.
+
+### How the wiring works (same for all paths)
+
+| File | Role |
+|---|---|
+| `src/studymind/core/config.py` | Reads `.env` and exposes `settings.llm_provider` / `settings.llm_model` (via `pydantic-settings`) |
+| `src/studymind/core/llm_client.py` | `StudyMindLLMClient` builds the right SDK client based on `settings` |
+
+```
+.env  ──read by──► config.Settings ──used by──► StudyMindLLMClient ──► Anthropic / OpenAI / Gemini / Ollama SDK
+```
+
+Five accepted values for `LLM_PROVIDER`:
+
+| `LLM_PROVIDER` | Talks to | Needs API key? |
+|---|---|---|
+| `anthropic` | Claude (cloud) | `ANTHROPIC_API_KEY` |
+| `openai` | OpenAI (cloud) | `OPENAI_API_KEY` |
+| `google` | Gemini (cloud) | `GEMINI_API_KEY` |
+| `ollama-local` | Ollama on `localhost:11434` | No |
+| `ollama-cloud` | ollama.com hosted models | `OLLAMA_API_KEY` |
+
+---
+
+### Path A — Cloud API (easiest, ~2 minutes)
+
+You don't run any model yourself. Hand the project an API key; it calls the provider over the internet.
+
+**Step 1.** Get an API key from one of:
+
+- Anthropic: https://console.anthropic.com/
+- OpenAI: https://platform.openai.com/api-keys
+- Google AI Studio: https://aistudio.google.com/
+
+**Step 2.** Configure `.env` (pick **one** provider):
+
+```bash
+# Anthropic Claude (recommended default)
+LLM_PROVIDER=anthropic
+LLM_MODEL=claude-sonnet-4-20250514
+ANTHROPIC_API_KEY=sk-ant-your-key-here
+```
+
+```bash
+# OpenAI
+LLM_PROVIDER=openai
+LLM_MODEL=gpt-4o-mini
+OPENAI_API_KEY=sk-your-key-here
+```
+
+```bash
+# Google Gemini
+LLM_PROVIDER=google
+LLM_MODEL=gemini-2.5-flash-lite
+GEMINI_API_KEY=your-key-here
+```
+
+**Step 3.** `make ingest && make run`.
+
+**Pros:** zero local setup, fastest for demos.
+**Cons:** costs money per call, requires internet.
+
+---
+
+### Path B — Local Ollama on your own computer (free, ~15 minutes)
+
+You run the model on your own laptop. Best when you're iterating offline or don't want to pay per token.
+
+**Step 1.** Install Ollama (Mac / Linux):
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+On Windows, download the installer from https://ollama.com/download.
+
+**Step 2.** Pull a model that fits your laptop:
+
+```bash
+ollama pull qwen3:8b
+```
+
+`qwen3:8b` is the recommended Mac-friendly default — about 5 GB on disk, runs on 16 GB RAM. For older machines, try `llama3.2:3b`.
+
+**Step 3.** Verify Ollama is running:
+
+```bash
+ollama run qwen3:8b
+# Type "hello" — if it replies, type /bye to exit.
+```
+
+Ollama listens on `http://localhost:11434` automatically in the background.
+
+**Step 4.** Configure `.env`:
+
+```bash
+LLM_PROVIDER=ollama-local
+LLM_MODEL=qwen3:8b
+```
+
+No API key needed.
+
+**Step 5.** `make ingest && make run`.
+
+**Pros:** free, works offline, your data stays on your machine.
+**Cons:** slower than cloud for big prompts; model size limited by your RAM/VRAM.
+
+---
+
+### Path C — Remote inference server (bigger models, no cloud bill)
+
+A more powerful machine on your LAN — typically a GPU workstation — runs Ollama. Your laptop talks to it over an SSH tunnel. The team-specific deployment notes for our GPU box live in [`DGX_OLLAMA_SETUP_PLAN.md`](DGX_OLLAMA_SETUP_PLAN.md); the section below is the **generic** version anyone can reuse.
+
+This setup needs **two machines**: the *server* (the powerful one) and the *client* (your laptop).
+
+#### Why this works without changing the code
+
+The Ollama client in `src/studymind/core/llm_client.py:485` is hardcoded to `http://localhost:11434`. We use an **SSH tunnel** so that "localhost on the laptop" actually means "the remote server's port 11434". The code thinks it's local; the inference happens remotely.
+
+```
+┌──────────────────┐       SSH tunnel        ┌──────────────────┐
+│   Your laptop    │ ──────────────────────► │  Remote server   │
+│ localhost:11434  │ ── forwards traffic ──► │  Ollama :11434   │
+│ (the code talks  │                          │  (real model)    │
+│  to this)        │                          │                  │
+└──────────────────┘                          └──────────────────┘
+```
+
+#### Phase 1 — On the remote server (one-time setup)
+
+```bash
+ssh <user>@<remote-host>
+curl -fsSL https://ollama.com/install.sh | sh        # install Ollama
+ollama pull qwen3.6:27b                              # or whatever fits the box
+
+# start Ollama bound to all interfaces (default 127.0.0.1 would block remote calls)
+OLLAMA_HOST=0.0.0.0:11434 \
+OLLAMA_NUM_PARALLEL=2 \
+OLLAMA_KEEP_ALIVE=6m \
+ollama serve
+```
+
+Leave that terminal running (or wrap in `tmux` / `systemd` for a persistent setup). Verify in a second SSH session:
+
+```bash
+curl http://localhost:11434/api/version
+# {"version":"0.x.y"}
+```
+
+#### Phase 2 — On your laptop (every time you want to use the server)
+
+```bash
+# Open the SSH tunnel — leave this running
+ssh -N -L 11434:localhost:11434 <user>@<remote-host>
+```
+
+What the flags do:
+
+- `-L 11434:localhost:11434` — forward laptop's port 11434 to the server's port 11434.
+- `-N` — don't open a shell, just keep the tunnel alive.
+
+Verify the tunnel in another terminal:
+
+```bash
+curl http://localhost:11434/api/version
+# Same {"version":"..."} as on the server
+```
+
+Configure `.env` on your laptop:
+
+```bash
+LLM_PROVIDER=ollama-local
+LLM_MODEL=qwen3.6:27b
+# (whichever model you pulled on the server)
+```
+
+Note: `LLM_PROVIDER=ollama-local` is correct here — the code only sees `localhost:11434`; the tunnel does the rest.
+
+Then `make ingest && make run`.
+
+**Pros:** big models without cloud cost, fast on a LAN, data stays inside the team network.
+**Cons:** depends on the server being up; needs an SSH tunnel running locally during work.
+
+#### Daily workflow after first-time setup
+
+```
+Terminal 1 (server, persistent):  ollama serve   (in tmux / systemd)
+Terminal 2 (laptop, on demand):   ssh -N -L 11434:localhost:11434 user@server
+Terminal 3 (laptop, on demand):   make run
+```
+
+Close terminals 2 and 3 to stop work; the server keeps the model warm for next time.
+
+---
+
+### Quick reference — minimum `.env` for each path
+
+```bash
+# Path A — Anthropic
+LLM_PROVIDER=anthropic
+LLM_MODEL=claude-sonnet-4-20250514
+ANTHROPIC_API_KEY=sk-ant-...
+
+# Path B — Local Ollama
+LLM_PROVIDER=ollama-local
+LLM_MODEL=qwen3:8b
+
+# Path C — Remote Ollama (after tunnel is up)
+LLM_PROVIDER=ollama-local
+LLM_MODEL=qwen3.6:27b
+```
+
+All other `.env` values (chunk size, retriever top-k, vector store path, ...) have sensible defaults — leave them alone for a first run.
+
+### Troubleshooting cheat sheet
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `make run` errors about API key | Missing/wrong `_API_KEY` for your `LLM_PROVIDER` | Check `.env`; key must match provider |
+| `Connection refused` to `localhost:11434` (Path B) | Ollama not running | `ollama serve &` or open the Ollama app |
+| `Connection refused` to `localhost:11434` (Path C) | SSH tunnel not running | Re-run the `ssh -N -L ...` command |
+| `model not found` | Model not pulled on the host where Ollama runs | `ollama pull <model>` on that host |
+| First reply slow, second fast | Cold model load | Normal — model stays warm via `OLLAMA_KEEP_ALIVE` |
+| Path C tunnel keeps dropping | Wi-Fi sleep / NAT timeouts | Use `autossh -M 0 -N -L 11434:localhost:11434 ...` |
 
 ---
 
@@ -199,9 +444,12 @@ studymind/
 ├── src/studymind/              # Main installable package
 │   ├── core/                   # Shared building blocks
 │   │   ├── config.py           # Environment / settings loader (Pydantic)
-│   │   ├── llm_client.py       # Reusable LLM wrapper (Claude / OpenAI)
+│   │   ├── llm_client.py       # Multi-provider LLM wrapper (Anthropic / OpenAI / Google / Ollama)
 │   │   ├── schemas.py          # Pydantic dataclasses for cross-agent messages
 │   │   ├── session_state.py    # Lightweight per-session state (JSON serializable)
+│   │   ├── progress.py         # Progress Tracker (weak areas, streak, completion %)
+│   │   ├── topic_catalog.py    # Framework topic list (RAG → fallback)
+│   │   ├── exam_parser.py      # Parses chat commands for the exam registry
 │   │   └── exceptions.py       # Shared custom exceptions
 │   ├── rag/                    # Retrieval-Augmented Generation pipeline
 │   │   ├── ingestion.py        # Doc download, chunking, embedding creation
@@ -211,7 +459,7 @@ studymind/
 │   ├── agents/                 # Multi-agent system
 │   │   ├── base.py             # Abstract base class for agents
 │   │   ├── analyzer.py         # Doc retrieval + summarisation (RAG consumer)
-│   │   ├── generator.py        # Mind maps, concept cards
+│   │   ├── generator.py        # Mind maps, concept cards, MCQs
 │   │   ├── orchestrator.py     # Intent routing + session management
 │   │   └── scheduler.py        # Adaptive learning plan up to deadline
 │   ├── prompts/                # Version-controlled Jinja / raw prompt templates
@@ -219,8 +467,14 @@ studymind/
 │   │   ├── generator.py
 │   │   ├── orchestrator.py
 │   │   └── scheduler.py
-│   └── frontend/               # Chainlit UI
-│       ├── app.py              # Entry point (`chainlit run` target)
+│   └── frontend/               # Chainlit UI helpers (called from root app.py)
+│       ├── chat_settings.py    # Provider/model selector panel
+│       ├── provider_models.py  # Catalog of selectable models per provider
+│       ├── onboarding.py       # Interactive onboarding (framework, level, deadline)
+│       ├── route.py            # Maps user intents → agent calls + cl.Step UI
+│       ├── renderers.py        # Mermaid HTML, streaming text, MCQ rendering
+│       └── starters.py         # Suggested-prompt starter chips
+├── app.py                      # Chainlit entry point — `chainlit run app.py -w`
 ├── tests/
 │   ├── unit/                   # Fast, isolated tests for each module
 │   ├── integration/            # RAG pipeline + end-to-end happy path
@@ -231,17 +485,17 @@ studymind/
 │   └── sessions/               # Saved user session JSON files
 ├── notebooks/                  # Exploration & prototype notebooks
 │   ├── 01_rag_exploration.ipynb
-│   ├── 02_mindmap_prototyping.ipynb
+│   ├── 02_generator_prototyping.ipynb
 │   ├── 03_orchestrator_sketch.ipynb
 │   └── 04_llm_client_demo.ipynb
-├── docs/
-│   ├── architecture.md         # Full component diagram & breakdown
-│   └── studymind_backlog.md    # Jira-style sprint backlog
+├── docs/                       # Planning notes, agent summaries, MVP plan
+├── DGX_OLLAMA_SETUP_PLAN.md    # Team-specific GPU server setup (Path C)
+├── public/                     # Chainlit avatars, logos, theme
+├── .chainlit/config.toml       # Chainlit UI config
 ├── Makefile                    # Conveniences for install / run / test
 ├── pyproject.toml              # Package metadata, tool configs (ruff, mypy, pytest)
-├── environment.yaml            # Conda / Mamba environment spec
-├── requirements.txt            # (optional fallback) direct pip deps
-├── requirements-dev.txt        # Dev-only dependencies
+├── environment.yaml            # Conda / Mamba environment spec (also installs RAG deps)
+├── requirements.txt            # Pip-only dependency list (RAG deps)
 └── .pre-commit-config.yaml     # Git hooks (ruff, basic checks)
 ```
 
@@ -249,41 +503,50 @@ studymind/
 
 ## Architecture overview
 
+The Orchestrator routes each user message to **one** downstream component based on intent — the agents do not chain into each other except for the Analyzer→Generator handoff used by mind-map and concept-card requests.
+
 ```mermaid
 graph TD
     U([User]) --> FE[Frontend / Chainlit]
     FE --> ORC[Orchestrator Agent]
-    ORC --> ANA[Analyzer Agent]
+
+    ORC -->|GET_OVERVIEW / EXPLAIN_CONCEPT / GENERATE_MINDMAP / PRACTICE_MCQ| ANA[Analyzer Agent]
     ANA --> RAG[(RAG Pipeline ChromaDB / FAISS)]
     RAG --> ANA
     ANA --> ORC
-    ORC --> GEN[Generator Agent]
+
+    ORC -->|GENERATE_MINDMAP / EXPLAIN_CONCEPT / PRACTICE_MCQ| GEN[Generator Agent]
     GEN --> ORC
-    ORC --> TRK[Progress Tracker]
-    TRK --> SCH[Scheduler Agent]
+
+    ORC -->|SCHEDULE_SESSION| SCH[Scheduler Agent]
     SCH --> ORC
+
+    ORC -->|CHECK_PROGRESS| TRK[Progress Tracker]
+    TRK --> ORC
+
     ORC --> FE
 ```
 
 | Component | Responsibility |
 |-----------|----------------|
-| **Frontend (Chainlit)** | Onboarding, chat UI, and rendering of orchestrator outputs. |
-| **Orchestrator Agent** | Interprets user intent, manages session state, calls the right downstream agent(s), returns unified responses. |
-| **Analyzer Agent** | Retrieves and summarises documentation chunks from the RAG pipeline. |
-| **Generator Agent** | Produces Mermaid mind maps and concept summary cards. |
-| **Scheduler Agent** | Builds an adaptive day-by-day learning plan up to the user's deadline. |
+| **Frontend (Chainlit)** | Onboarding, chat UI, settings panel, and rendering of orchestrator outputs (Mermaid HTML, streaming text, MCQs). |
+| **Orchestrator Agent** | Classifies user intent (keyword-based), enforces the onboarding gate, routes to the right downstream component, returns a unified `OrchestratorResponse`. |
+| **Analyzer Agent** | Retrieves and summarises documentation chunks from the RAG pipeline. Used as context for Generator outputs. |
+| **Generator Agent** | Produces Mermaid mind maps, concept summary cards, and multiple-choice questions grounded in the analyser's context. |
+| **Scheduler Agent** | Builds a deterministic day-by-day learning plan up to the user's deadline (Ebbinghaus reviews + exam recaps). |
+| **Progress Tracker** | Pure functions (no agent class) that derive completion %, weak areas, study streak, and a recommendation from `SessionState`. |
 | **RAG Pipeline** | Ingests raw docs, chunks them, embeds them, and indexes them in a local vector store. |
-| **Core** | Shared configuration, Pydantic schemas, LLM client wrapper, session state, exceptions. |
+| **Core** | Shared configuration, Pydantic schemas, LLM client wrapper, session state, exam parser, topic catalog, custom exceptions. |
 
 ---
 
 ## How to add a new agent (quick guide)
 
-1. Subclass `BaseAgent` in `src/studymind/agents/<your_agent>.py`.
-2. Implement the required `run(...)` / `invoke(...)` interface.
-3. Add any new prompt templates to `src/studymind/prompts/<your_agent>.py`.
-4. Register the agent in `src/studymind/agents/__init__.py`.
-5. Wire the orchestrator routing logic in `src/studymind/agents/orchestrator.py`.
+1. Subclass `BaseAgent` in `src/studymind/agents/<your_agent>.py` and implement `run(...)`.
+2. Add any new prompt templates to `src/studymind/prompts/<your_agent>.py`.
+3. If the agent introduces a new user intent, add it to `UserIntent` in `src/studymind/core/schemas.py`.
+4. Wire the orchestrator routing logic in `src/studymind/agents/orchestrator.py` — add a keyword check in `classify_intent` and a branch in `run`.
+5. Instantiate the agent in `app.py:on_chat_start` (or wherever the orchestrator is built) so it gets passed in.
 6. Write unit tests in `tests/unit/test_<your_agent>.py`.
 
 ---
@@ -304,7 +567,9 @@ graph TD
 | Problem | Likely cause | Fix |
 |---------|--------------|-----|
 | `ModuleNotFoundError: studymind` | Package not installed in editable mode | Run `pip install -e ".[dev]"` inside the activated environment |
-| `ANTHROPIC_API_KEY not set` | `.env` file missing or not loaded | Create `.env` from `.env.example` and ensure it is in the working directory when you run the app |
-| `make: command not found` | Make not installed | Use the explicit Python commands shown in the Makefile (e.g. `chainlit run src/studymind/frontend/app.py -w`) |
+| `ModuleNotFoundError: langchain_community` | RAG deps not installed (your env was built from `pyproject.toml` only, which doesn't list them) | Install via `environment.yaml` (`mamba env create -f environment.yaml`) or `pip install -r requirements.txt` |
+| `ANTHROPIC_API_KEY not set` (or similar) | `.env` missing the key for your selected `LLM_PROVIDER` | See [LLM setup](#llm-setup--pick-one-of-three-paths) — the key must match the provider |
+| `make: command not found` | Make not installed | Run the explicit command instead: `chainlit run app.py -w` |
+| `Connection refused` on `localhost:11434` | Ollama not running (Path B) or SSH tunnel down (Path C) | See [Troubleshooting cheat sheet](#troubleshooting-cheat-sheet) above |
 | Integration tests fail / hang | Missing or invalid API keys | Check `.env` and run unit tests with `make test` while debugging |
 | Pre-commit hooks fail on first push | Large files or formatting issues | Run `make format` and check for files > 5 MB before committing |
