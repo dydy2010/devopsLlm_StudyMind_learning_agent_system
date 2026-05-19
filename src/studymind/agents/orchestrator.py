@@ -163,7 +163,19 @@ class OrchestratorAgent(BaseAgent):
             return UserIntent.GENERATE_MINDMAP
         if any(k.lower() in text for k in ["mcq", "quiz", "practice question"]):
             return UserIntent.PRACTICE_MCQ
-        if any(k.lower() in text for k in ["explain", "what is", "how does"]):
+        if any(
+            k.lower() in text
+            for k in [
+                "explain",
+                "what is",
+                "how does",
+                "concept",
+                "concept card",
+                "define",
+                "describe",
+                "tell me about",
+            ]
+        ):
             return UserIntent.EXPLAIN_CONCEPT
         if any(k.lower() in text for k in ["progress", "weak area", "how am i doing"]):
             return UserIntent.CHECK_PROGRESS
