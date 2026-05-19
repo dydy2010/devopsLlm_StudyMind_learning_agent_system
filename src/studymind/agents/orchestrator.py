@@ -152,16 +152,42 @@ class OrchestratorAgent(BaseAgent):
         # Exam-registry intents are checked first so they win over the
         # broader "schedule" keyword in messages like
         # "register exam ... and schedule".
-        if "register exam" in text:
+        if any(k.lower() in text for k in ["register exam", "add exam", "new exam", "create exam", "sign up for exam"]):
             return UserIntent.REGISTER_EXAM
-        if any(k.lower() in text for k in ["remove exam", "delete exam"]):
+        if any(k.lower() in text for k in ["remove exam", "delete exam", "drop exam", "cancel exam"]):
             return UserIntent.REMOVE_EXAM
-        if any(k.lower() in text for k in ["list exams", "show exams", "my exams", "show my exams"]):
+        if any(k.lower() in text for k in ["list exams", "show exams", "my exams", "show my exams", "what exams", "all exams", "exams i have", "my exam list"]):
             return UserIntent.LIST_EXAMS
 
-        if any(k.lower() in text for k in ["mindmap", "mind map", "mermaid"]):
+        if any(
+            k.lower() in text
+            for k in [
+                "mindmap",
+                "mind map",
+                "mermaid",
+                "visual map",
+                "diagram",
+                "tree",
+                "structure of",
+                "chart",
+                "flowchart",
+            ]
+        ):
             return UserIntent.GENERATE_MINDMAP
-        if any(k.lower() in text for k in ["mcq", "quiz", "practice question"]):
+        if any(
+            k.lower() in text
+            for k in [
+                "mcq",
+                "quiz",
+                "practice question",
+                "test me",
+                "exercise",
+                "practice",
+                "drill",
+                "exam question",
+                "assessment",
+            ]
+        ):
             return UserIntent.PRACTICE_MCQ
         if any(
             k.lower() in text
@@ -174,14 +200,60 @@ class OrchestratorAgent(BaseAgent):
                 "define",
                 "describe",
                 "tell me about",
+                "learn about",
+                "teach me",
+                "tutorial on",
+                "basics of",
+                "fundamentals of",
             ]
         ):
             return UserIntent.EXPLAIN_CONCEPT
-        if any(k.lower() in text for k in ["progress", "weak area", "how am i doing"]):
+        if any(
+            k.lower() in text
+            for k in [
+                "progress",
+                "weak area",
+                "how am i doing",
+                "my progress",
+                "where am i",
+                "status",
+                "stats",
+                "how far",
+                "completion",
+                "coverage",
+            ]
+        ):
             return UserIntent.CHECK_PROGRESS
-        if any(k.lower() in text for k in ["schedule", "plan", "deadline", "next session"]):
+        if any(
+            k.lower() in text
+            for k in [
+                "schedule",
+                "plan",
+                "deadline",
+                "next session",
+                "study plan",
+                "timeline",
+                "calendar",
+                "study routine",
+                "learning path",
+                "organize my study",
+            ]
+        ):
             return UserIntent.SCHEDULE_SESSION
-        if any(k.lower() in text for k in ["overview", "summary", "big picture"]):
+        if any(
+            k.lower() in text
+            for k in [
+                "overview",
+                "summary",
+                "big picture",
+                "summarize",
+                "tl;dr",
+                "high level",
+                "general idea",
+                "brief",
+                "walkthrough",
+            ]
+        ):
             return UserIntent.GET_OVERVIEW
         return UserIntent.UNKNOWN
 
