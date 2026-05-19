@@ -8,6 +8,7 @@ from studymind.core.llm_client import StudyMindLLMClient
 from studymind.core.session_state import SessionState
 from studymind.frontend.chat_settings import get_chat_settings
 from studymind.frontend.onboarding import onboarding
+from studymind.frontend.renderers import stream_string
 from studymind.frontend.route import route
 from studymind.frontend.starters import _STARTER_MESSAGE, set_starters
 from studymind.rag.retriever import retrieve
@@ -46,6 +47,12 @@ async def main(message: cl.Message):
     onboarded = cl.user_session.get("onboarded")
 
     if not onboarded:
+        introduction_msg = (
+            "Hi there! I'm StudyMind AI, your personal learning assistant. "
+            "Before starting the learning journey,"
+            "let me ask you a few questions so that I can calibrate the system."
+        )
+        await stream_string(introduction_msg)
         cl.user_session.set("pending_message", message.content)
         print("Initializing framework, proficiency level and deadlines")
         await onboarding(session_state)

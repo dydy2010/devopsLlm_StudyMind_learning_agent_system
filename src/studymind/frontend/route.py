@@ -18,9 +18,6 @@ from studymind.frontend.renderers import (
 
 _STREAMING_INTENT = {UserIntent.SCHEDULE_SESSION, UserIntent.CHECK_PROGRESS}
 
-# TODO: UserIntent.EXPLAIN_CONCEPT = ConceptCard object.
-# TODO: UserIntent.PRACTICE_MCQ unimplemented
-
 
 async def route(
         user_message: str,
@@ -136,7 +133,8 @@ async def _run_mindmap_pipeline(
         else:
             step.output = "No relevant information in context of knowledge base."
             await cl.Message(
-                content=analysed.summary
+                content=analysed.summary,
+                author="StudyMind AI"
             ).send()
             return None
 
@@ -150,7 +148,8 @@ async def _run_mindmap_pipeline(
         except AgentError as e:
             step.output = f"❌ Failed: {e}"
             await cl.Message(
-                content="⚠️ The mind map could not be generated. Please try again."
+                content="⚠️ The mind map could not be generated. Please try again.",
+                author="StudyMind AI"
             ).send()
             return None
 
@@ -180,7 +179,8 @@ async def _run_concept_pipeline(
         else:
             step.output = "No relevant information in context of knowledge base."
             await cl.Message(
-                content=analysed.summary
+                content=analysed.summary,
+                author="StudyMind AI"
             ).send()
             return None
 
@@ -217,7 +217,8 @@ async def _run_mcq_pipeline(
         else:
             step.output = "No relevant information in context of knowledge base."
             await cl.Message(
-                content=analysed.summary
+                content=analysed.summary,
+                author="StudyMind AI"
             ).send()
             return None
 

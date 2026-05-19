@@ -32,7 +32,7 @@ async def sync_to_async_gen(sync_gen) -> AsyncIterator[str]:
 
 async def stream_string(text: str, delay: float = 0.02):
     """Stream a pre-existing string token by token."""
-    msg = cl.Message(content="")
+    msg = cl.Message(content="", author="StudyMind AI")
     await msg.send()
 
     for char in text:
@@ -45,7 +45,7 @@ async def stream_string(text: str, delay: float = 0.02):
 
 async def stream_response(stream) -> cl.Message:
     """Stream tokens from an async generator to a Chainlit message."""
-    msg = cl.Message(content="")
+    msg = cl.Message(content="", author="StudyMind AI")
     await msg.send()
 
     async for token in stream:
@@ -69,7 +69,8 @@ async def render_mindmap_as_image(response: OrchestratorResponse) -> None:
             content=(
                 "Sorry, some wrong happened during the mindmap rendering. "
                 "Please, try again!"
-            )
+            ),
+            author="StudyMind AI"
         )
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
@@ -81,7 +82,8 @@ async def render_mindmap_as_image(response: OrchestratorResponse) -> None:
         content=response.message,
         elements=[
             cl.Image(name="mindmap", path=tmp_path, display="inline", size="large")
-        ]
+        ],
+        author="StudyMind AI"
     ).send()
 
     os.unlink(tmp_path)  # clean up
@@ -181,7 +183,7 @@ async def render_mcq(response: OrchestratorResponse) -> None:
     mcqs: list[MCQ] = response.mcqs
 
     if not mcqs:
-        await cl.Message(content="⚠️ No questions were generated.").send()
+        await cl.Message(content="⚠️ No questions were generated.", author="StudyMind AI").send()
         return
 
     score = 0
@@ -205,6 +207,7 @@ async def render_mcq(response: OrchestratorResponse) -> None:
             content=content,
             actions=actions,
             timeout=120,
+            author="StudyMind AI"
         ).send()
 
         if res is None:
@@ -212,7 +215,8 @@ async def render_mcq(response: OrchestratorResponse) -> None:
                 content=(
                     f"⏰ Time's up! The correct answer was **{mcq.correct_answer}:"
                     "{mcq.choices[mcq.correct_answer]}**."
-                )
+                ),
+                author="StudyMind AI"
             ).send()
             continue  # move to next question rather than aborting the whole session
 
@@ -231,7 +235,8 @@ async def render_mcq(response: OrchestratorResponse) -> None:
                     f"The correct answer is **{mcq.correct_answer}:"
                     f" {mcq.choices[mcq.correct_answer]}**.\n\n"
                     f"💡 {mcq.explanation}"
-                )
+                ),
+                author="StudyMind AI"
             ).send()
 
     # Final score summary

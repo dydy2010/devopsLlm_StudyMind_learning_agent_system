@@ -12,19 +12,20 @@ async def ask_until_valid(prompt: str, validate_fn=None, timeout: int = 120) -> 
         str   → invalid, returned string is shown as the error message
     """
     while True:
-        res = await cl.AskUserMessage(content=prompt, timeout=timeout).send()
+        res = await cl.AskUserMessage(content=prompt, timeout=timeout, author="StudyMind AI").send()
         value = (res or {}).get("output", "").strip()
 
         if not value:
             await cl.Message(
-                content="⚠️ This field cannot be empty. Please try again."
+                content="⚠️ This field cannot be empty. Please try again.",
+                author="StudyMind AI"
             ).send()
             continue
 
         if validate_fn:
             error = validate_fn(value)
             if error:
-                await cl.Message(content=error).send()
+                await cl.Message(content=error, author="StudyMind AI").send()
                 continue
 
         return value
@@ -38,7 +39,7 @@ def proficiency_validator(value: str) -> str | None:
     )
     return (
         None
-        if value.lower() in ["beginner", "intermediate", "advanced"]
+        if value.strip().lower() in ["beginner", "intermediate", "advanced"]
         else error_msg
     )
 
@@ -46,7 +47,7 @@ def proficiency_validator(value: str) -> str | None:
 def date_validator(value: str):
     "A helper that validate the user provider date"
     try:
-        d = date.fromisoformat(value)
+        d = date.fromisoformat(value.strip())
     except ValueError:
         return (
             f"⚠️ `{value}` is not a valid date."
@@ -90,5 +91,6 @@ async def onboarding(session: SessionState):
             f" up to **{level}** level"
             f" by **{deadline_str}**. "
             "Ask me anything."
-        )
+        ),
+        author="StudyMind AI"
     ).send()
