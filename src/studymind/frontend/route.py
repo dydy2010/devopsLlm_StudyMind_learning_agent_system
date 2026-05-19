@@ -293,8 +293,7 @@ async def _render_response(
         await stream_string(response.message)
 
     elif response.intent == UserIntent.EXPLAIN_CONCEPT:
-        card_string = render_concept_card(response)
-        await stream_string(response.message + card_string)
+        await render_concept_card(response)
 
     elif response.intent == UserIntent.PRACTICE_MCQ:
         await stream_string(response.message)

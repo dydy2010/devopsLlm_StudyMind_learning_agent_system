@@ -133,26 +133,38 @@ def mermaid_to_html(mermaid_snippet: str) -> str:
 </html>
 """
 
-def render_concept_card(response) -> str:
+async def render_concept_card(response: OrchestratorResponse) -> None:
+    """Render a concept card as a styled markdown message."""
     card = response.concept_card
-    card_string = f"""\
+    if card is None:
+        await cl.Message(content=response.message, author="StudyMind AI").send()
+        return
 
-    ## Definition
-    {card.definition}
+    # Ensure code example has proper fences
+    code = card.code_example.strip()
+    if not code.startswith("```"):
+        code = f"```python\n{code}\n```"
 
-    ## When to Use
-    {card.when_to_use}
-
-    ## Key API
-    {card.key_api}
-
-    ## Code
-    {card.code_example}
-
-    ## Pitfall
-    {card.pitfall}
-    """
-    return card_string
+    parts = [
+        response.message,
+        "",
+        f"📘 **{card.concept}**",
+        "",
+        "---",
+        "",
+        f"**📝 Definition**\n\n{card.definition}",
+        "",
+        f"**🎯 When to Use**\n\n{card.when_to_use}",
+        "",
+        f"**🔑 Key API**\n\n{card.key_api}",
+        "",
+        f"**💻 Code Example**\n\n{code}",
+        "",
+        "---",
+        "",
+        f"> ⚠️ **Common Pitfall**\n>\n> {card.pitfall}",
+    ]
+    await cl.Message(content="\n".join(parts), author="StudyMind AI").send()
 
 
 
