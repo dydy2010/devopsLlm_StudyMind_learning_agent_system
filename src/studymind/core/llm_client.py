@@ -7,6 +7,7 @@ Owner: Robin Girardin
 # TODO: Update documentation
 
 import json
+import time
 from collections.abc import Generator
 from typing import Any, Literal, TypeAlias
 
@@ -441,12 +442,26 @@ class StudyMindLLMClient:
         )
         contents = _google_build_contents(messages)
 
-        chunks = (
-            self.google_client.models.generate_content_stream
-            if stream
-            # Wrap in a list so both paths are iterable
-            else lambda **kw: [self.google_client.models.generate_content(**kw)]
-        )(model=self.model, contents=contents, config=config)
+        # Retry on transient Google errors (503/429)
+        last_err = None
+        for attempt in range(3):
+            try:
+                chunks = (
+                    self.google_client.models.generate_content_stream
+                    if stream
+                    # Wrap in a list so both paths are iterable
+                    else lambda **kw: [self.google_client.models.generate_content(**kw)]
+                )(model=self.model, contents=contents, config=config)
+                break  # success — exit retry loop
+            except Exception as exc:
+                msg = str(exc)
+                if "503" in msg or "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+                    last_err = exc
+                    time.sleep(2)
+                    continue
+                raise  # non-retryable error — fail fast
+        else:
+            raise last_err  # all 3 attempts failed
 
         for chunk in chunks:
             if chunk.text:
