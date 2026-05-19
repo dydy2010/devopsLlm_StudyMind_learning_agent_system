@@ -13,8 +13,6 @@ from studymind.frontend.renderers import (
     stream_string,
 )
 
-_STREAMING_INTENT = {UserIntent.SCHEDULE_SESSION, UserIntent.CHECK_PROGRESS}
-
 
 async def route(
         user_message: str,

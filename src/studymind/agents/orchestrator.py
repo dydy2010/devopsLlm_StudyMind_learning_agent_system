@@ -311,7 +311,6 @@ class OrchestratorAgent(BaseAgent):
         except Exception:
             return UserIntent.UNKNOWN
 
-
     def _conversational_fallback(
         self, user_message: str, session: SessionState
     ) -> str:
