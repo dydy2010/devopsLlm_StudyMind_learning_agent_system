@@ -496,6 +496,287 @@ Once wired up:
 
 ---
 
+## Code Choices Explained — Q&A Prep
+
+This section explains **why** the code looks the way it does — useful for presentations, code reviews, and debugging. Each question is a real question someone might ask.
+
+---
+
+### Q: Why is the Orchestrator a "hybrid" classifier? Why not just ask the LLM every time?
+
+**Short answer:** Speed and money. Keywords are free; LLM calls cost tokens and time.
+
+**Analogy:** Imagine a restaurant.
+
+- **Tier 1 (cache):** The waiter remembers you ordered the same thing yesterday — instant service.
+- **Tier 2 (keywords):** You say "burger" — the kitchen knows what that means without calling the head chef.
+- **Tier 3 (LLM):** You say "something light but filling, not too spicy, maybe with pickles" — now the head chef has to think.
+
+In code:
+
+```python
+# Tier 1 — cache (zero cost)
+if cache_key in self._intent_cache:
+    return self._intent_cache[cache_key]
+
+# Tier 2 — keywords (zero cost)
+intent = self._keyword_classify(cache_key)
+if intent != UserIntent.UNKNOWN:
+    return intent
+
+# Tier 3 — LLM (costs money)
+return self._llm_classify(user_message)
+```
+
+**Why this order matters:** The cheap checks go first. If 95 % of users type clear commands like *"schedule"* or *"overview"*, they never touch the LLM. The LLM is a safety net for ambiguous phrasing, not the default.
+
+---
+
+### Q: Why move the conversational fallback from `route.py` (frontend) into the Orchestrator?
+
+**Short answer:** Separation of concerns + testability.
+
+**Before (frontend):**
+```python
+# route.py
+else:
+    sync_stream = client.chat(session.conversation_history)
+    await stream_response(sync_to_async_gen(sync_stream))
+```
+
+Problems:
+1. **Untestable.** `route.py` is a Chainlit file — it needs a running web server to execute.
+2. **Non-deterministic.** The LLM saw the *entire chat history* and could say anything.
+3. **Expensive.** Every "hello" triggered a full-context LLM call.
+
+**After (orchestrator):**
+```python
+# orchestrator.py
+else:
+    if self.llm_client and settings.orchestrator_llm_fallback:
+        message = self._conversational_fallback(user_message, session)
+    else:
+        message = _UNKNOWN_FALLBACK_MESSAGE
+```
+
+Benefits:
+1. **Unit-testable.** Mock the LLM client, run `pytest`, get deterministic results.
+2. **Bounded.** The fallback prompt caps the response at **500 characters** — no surprise wall-of-text.
+3. **Cached.** The second "hello" costs **zero** LLM tokens.
+4. **Consistent.** The user always gets a StudyMind-branded reply with a keyword guide, not a generic LLM ramble.
+
+**The golden rule:** The frontend should be **dumb presentational**. It receives a `response.message` and renders it. The Orchestrator owns all business logic.
+
+---
+
+### Q: Why f-strings instead of `.format()` for the LLM prompts?
+
+**Short answer:** `.format()` crashes when the user types curly braces.
+
+**The bug:**
+
+```python
+# BEFORE — .format() (dangerous)
+template = "User message: {user_message}"
+template.format(user_message="What is {autograd}?")
+# ❌ KeyError: 'autograd'
+# Python sees {autograd} as an unsubstituted placeholder
+```
+
+```python
+# AFTER — f-string (safe)
+content = f"User message: {user_message}"
+# ✅ Works fine. f-strings only resolve variables in scope,
+#    not braces inside the user_message string.
+```
+
+**Why this matters:** Users type `{autograd}`, `{tensors}`, `{learning_rate}` all the time when talking about PyTorch. A formatting crash would silently degrade their experience to the static fallback message.
+
+**Analogy:** `.format()` is like a Mad Libs game where every `{word}` in the story gets replaced. If the *user's* sentence accidentally contains `{something}`, the game breaks. An f-string is like reading the sentence aloud — it just says what's there.
+
+---
+
+### Q: Why two separate caches (`_intent_cache` and `_fallback_cache`)?
+
+**Short answer:** They store different things for different reasons.
+
+| Cache | Stores | Purpose | Soft cap |
+|---|---|---|---|
+| `_intent_cache` | `UserIntent` enum values | Skip re-classification | 256 |
+| `_fallback_cache` | `str` (the actual reply text) | Skip re-generating the same fallback | 64 |
+
+**Flow when the user types "hello":**
+
+```
+1. classify_intent("hello") → _keyword_classify returns UNKNOWN
+2. _llm_classify → LLM says "unknown"
+3. Store "hello" → UNKNOWN in _intent_cache
+4. run() reaches else: → calls _conversational_fallback("hello", session)
+5. _conversational_fallback → LLM generates "Hey there! I'm StudyMind AI..."
+6. Store "hello" → "Hey there!..." in _fallback_cache
+```
+
+**Second "hello":**
+
+```
+1. classify_intent("hello") → _intent_cache hit → UNKNOWN (0 LLM calls)
+2. _conversational_fallback → _fallback_cache hit → "Hey there!..." (0 LLM calls)
+```
+
+**Why separate soft caps?**
+
+- `_intent_cache` stores tiny enum values (bytes) → can afford 256.
+- `_fallback_cache` stores long strings (up to 500 chars) → 64 is enough.
+
+**Why "soft" cap?** When the limit is exceeded, the cache `.clear()`'s entirely. This is simple and fast. A smarter LRU cache would evict the oldest entry, but `.clear()` avoids importing extra libraries and is perfectly fine for a per-session cache that rebuilds quickly.
+
+---
+
+### Q: Why cap the fallback response at 500 characters?
+
+**Short answer:** Chat history bloat.
+
+Every assistant reply gets stored in `session.conversation_history`. If the LLM rambles for 2000 characters, that bloats the context window for *every future message*. Capping at 500 keeps the conversation history small, which means:
+
+1. **Faster LLM calls** — less text to re-read as context.
+2. **Cheaper LLM calls** — most providers charge by token (character count).
+3. **Better user experience** — short replies are actually more readable in chat.
+
+The prompt already asks for "3 sentences max" — the 500-char cap is a **hard safety net** in case the LLM ignores the instruction.
+
+---
+
+### Q: Why is the Scheduler "deterministic" (no LLM)?
+
+**Short answer:** Schedules must be reproducible and testable.
+
+```python
+# scheduler.py
+for topic in new_topics:
+    plan.add_session(
+        session_date=current_day,
+        topic=topic,
+        activity_type=ActivityType.STUDY,
+        estimated_duration_min=30,
+    )
+    # Ebbinghaus review schedule
+    for offset in ebbinghaus_offsets:
+        plan.add_review(topic, current_day + timedelta(days=offset))
+```
+
+**Why no LLM here?**
+
+1. **Math is better than LLMs for calendars.** The scheduler is essentially a date-adder: "topic X on day Y, review on day Y+1, Y+3, Y+7..." LLMs are bad at counting dates and occasionally hallucinate.
+2. **Tests need determinism.** `pytest` asserts `session_date == date(2026, 6, 2)` — if an LLM chose the date, the test would be flaky.
+3. **Speed.** A loop over 30 topics is microseconds. An LLM call is seconds.
+
+**The optional `_polish_with_llm()` step** exists as a hook for the future (e.g., *"Rewrite the plan in a more encouraging tone"*), but the core algorithm is pure Python.
+
+---
+
+### Q: Why is the Progress Tracker a module of functions instead of an Agent class?
+
+**Short answer:** It doesn't need to be a class — it's just math.
+
+```python
+# progress.py (module of functions)
+def build_report(session: SessionState, today: date | None = None) -> ProgressReport:
+    completion_pct = len(session.topics_covered) / total_topics * 100
+    weak_areas = session.get_weak_areas()
+    streak = _compute_streak(session.activity_dates)
+    ...
+    return ProgressReport(...)
+```
+
+**Analogy:** A class (Agent) is like a robot with its own memory. A module of functions is like a calculator — you feed it numbers, it gives you a result, and it forgets everything immediately.
+
+The Progress Tracker only **reads** `SessionState` and returns numbers. It has no internal state, no LLM calls, no side effects. A class would add unnecessary boilerplate (`__init__`, `self`, inheritance from `BaseAgent`).
+
+---
+
+### Q: Why does `_keyword_classify` check exam commands first?
+
+**Short answer:** Priority order prevents false matches.
+
+```python
+def _keyword_classify(self, text: str) -> UserIntent:
+    if "register exam" in text:
+        return UserIntent.REGISTER_EXAM
+    if "remove exam" in text:
+        return UserIntent.REMOVE_EXAM
+    # ...
+    if "schedule" in text:
+        return UserIntent.SCHEDULE_SESSION
+```
+
+**The danger:** A message like *"register exam: ML, date: 2026-06-01"* also contains the substring `"exam"` and could accidentally match a later check. By putting exam commands at the top, they win before broader patterns like `"schedule"` or `"list"` can steal them.
+
+**Analogy:** It's like a menu with overlapping categories. You check *"is this a specialty burger?"* before *"is this any kind of burger?"* — otherwise every specialty burger gets misclassified.
+
+---
+
+### Q: What happens if the LLM is completely unavailable (no internet, API down)?
+
+**Short answer:** Three layers of fallback guarantee the user never sees a crash.
+
+```
+User says "hello"
+    │
+    ▼
+1. classify_intent("hello")
+    │   ├── keywords return UNKNOWN
+    │   └── _llm_classify tries to call LLM → API down → Exception caught
+    │       └── returns UNKNOWN (graceful)
+    │
+    ▼
+2. run() reaches else: UNKNOWN
+    │   └── _conversational_fallback tries to call LLM → API down → Exception caught
+    │       └── returns _UNKNOWN_FALLBACK_MESSAGE (graceful)
+    │
+    ▼
+3. Frontend renders: "I could not classify that request yet.
+                      Try: overview, mindmap, explain concept, progress, or schedule."
+```
+
+**Why broad `except Exception`?** We don't care *why* the LLM failed (network, auth, rate limit, timeout) — we care that the user gets a helpful message regardless. The frontend never propagates a raw traceback to the chat window.
+
+---
+
+### Q: Why `stream_string(response.message)` in the frontend instead of `client.chat(...)`?
+
+**Short answer:** The Orchestrator already produced the final text. Don't ask the LLM again.
+
+**Before:**
+```python
+# route.py — re-streamed through the main LLM
+sync_stream = client.chat(session.conversation_history)
+await stream_response(sync_to_async_gen(sync_stream))
+```
+This meant the user saw *whatever the main LLM felt like saying*, not our carefully crafted fallback.
+
+**After:**
+```python
+# route.py — renders the orchestrator's response directly
+await stream_string(response.message)
+```
+This means the user sees exactly what `_conversational_fallback()` produced — bounded, branded, and helpful.
+
+**Bonus:** `route.py` no longer needs the `client` parameter at all, making the frontend simpler and more focused.
+
+---
+
+### Q: Why `session.framework or "not yet chosen"` in the fallback prompt?
+
+**Short answer:** The prompt must not crash before onboarding.
+
+```python
+framework=session.framework or "not yet chosen"
+```
+
+If the user opens the chat and types *"hello"* before picking a framework, `session.framework` is `None` or `""`. The LLM prompt would contain `"Framework: None"`, which looks broken. `"not yet chosen"` is a natural phrase the LLM can work with.
+
+---
+
 ## Tech stack
 
 | Layer | Technology |
