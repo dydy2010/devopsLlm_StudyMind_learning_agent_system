@@ -211,6 +211,57 @@ Then open your browser at `http://localhost:8000` (the URL is also printed in th
 
 ---
 
+## Daily workflow — rerunning after the first install
+
+Once you have completed the Quick start once, you do **not** need to repeat the install or ingestion steps. To start working again after closing your IDE / terminal:
+
+**All paths — always start with:**
+
+```bash
+cd Group-2                  # the Makefile and app.py live here
+conda activate studymind    # or: source .venv/bin/activate
+```
+
+Without an active environment, `chainlit`, `studymind`, and all dependencies are not on `$PATH`.
+
+> **First time in a fresh shell?** If `conda activate` errors with `Run 'conda init' before 'conda activate'`, run this **once per machine**:
+>
+> ```bash
+> conda init zsh && source ~/.zshrc      # macOS / Linux zsh
+> # conda init bash && source ~/.bashrc  # Linux bash
+> ```
+>
+> After that, `conda activate studymind` works in every future terminal. If `conda: command not found`, conda itself isn't on `$PATH` — source it once via `source ~/miniforge3/etc/profile.d/conda.sh` (adjust path to your Miniforge / Miniconda install) and then re-run the `conda init` line above.
+
+**Path A — Cloud API**
+
+```bash
+make run
+```
+
+**Path B — Local Ollama**
+
+Make sure Ollama is running (menu-bar app on macOS, or `ollama serve &` in a spare terminal), then:
+
+```bash
+make run
+```
+
+**Path C — Remote Ollama (SSH tunnel)** — needs two terminals on your laptop:
+
+```bash
+# Terminal 1 — open the tunnel, leave running
+ssh -N -L 11434:localhost:11434 <user>@<remote-host>
+
+# Terminal 2 — activate env and launch the app
+conda activate studymind
+make run
+```
+
+Then open `http://localhost:8000`. Re-run `make ingest` only if you change the source docs or chunking settings.
+
+---
+
 ## LLM setup — pick one of three paths
 
 The project doesn't care **where** the LLM runs, only that something speaks the right protocol. Three setup paths, ordered from easiest to most involved:
