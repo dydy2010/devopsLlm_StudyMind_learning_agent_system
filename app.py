@@ -63,7 +63,6 @@ async def main(message: cl.Message):
             await route(
                 user_message=pending,
                 session=session_state,
-                client=client,
                 orchestrator=orchestrator,
             )
         return  # Wait for the next user message
@@ -71,7 +70,6 @@ async def main(message: cl.Message):
     await route(
         user_message=message.content,
         session=session_state,
-        client=client,
         orchestrator=orchestrator,
     )
 

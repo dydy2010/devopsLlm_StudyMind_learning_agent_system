@@ -24,7 +24,10 @@ from studymind.core.exam_parser import (
 )
 from studymind.core.schemas import OrchestratorResponse, UserIntent
 from studymind.core.session_state import SessionState
-from studymind.prompts.orchestrator import ORCHESTRATOR_SYSTEM, ORCHESTRATOR_USER_TEMPLATE
+from studymind.prompts.orchestrator import (
+    CONVERSATIONAL_FALLBACK_SYSTEM,
+    ORCHESTRATOR_SYSTEM,
+)
 
 from .analyzer import AnalyzerAgent
 from .base import BaseAgent
@@ -45,6 +48,11 @@ _ARTIFACT_INTENTS: set[UserIntent] = {
     UserIntent.LIST_EXAMS,
     UserIntent.PRACTICE_MCQ,
 }
+
+_UNKNOWN_FALLBACK_MESSAGE = (
+    "I could not classify that request yet. "
+    "Try: overview, mindmap, explain concept, progress, or schedule."
+)
 
 
 def _history_message(response: OrchestratorResponse) -> str:
@@ -141,6 +149,7 @@ class OrchestratorAgent(BaseAgent):
         self.scheduler = scheduler or SchedulerAgent(llm_client=llm_client)
         self.llm_client = llm_client
         self._intent_cache: dict[str, UserIntent] = {}
+        self._fallback_cache: dict[str, str] = {}
 
     def classify_intent(self, user_message: str) -> UserIntent:
         """Classify user intent with a fast keyword path and an LLM fallback.
@@ -293,10 +302,7 @@ class OrchestratorAgent(BaseAgent):
         """Call the LLM to classify an ambiguous message."""
         messages = [
             {"role": "system", "content": ORCHESTRATOR_SYSTEM},
-            {
-                "role": "user",
-                "content": ORCHESTRATOR_USER_TEMPLATE.format(user_message=user_message),
-            },
+            {"role": "user", "content": f"User message: {user_message}"},
         ]
         try:
             response_text = "".join(self.llm_client.chat(messages, stream=False))
@@ -305,6 +311,45 @@ class OrchestratorAgent(BaseAgent):
         except Exception:
             return UserIntent.UNKNOWN
 
+
+    def _conversational_fallback(
+        self, user_message: str, session: SessionState
+    ) -> str:
+        """Call the LLM to answer unclassifiable messages naturally.
+
+        For an unclassifiable message, ``classify_intent()`` may already have
+        paid for one LLM call (the ``_llm_classify`` path). Then ``run()``
+        pays for a second LLM call here. Both results are cached, so warm
+        paths are free.
+        """
+        cache_key = user_message.strip().lower()
+        if cache_key in self._fallback_cache:
+            return self._fallback_cache[cache_key]
+
+        messages = [
+            {"role": "system", "content": CONVERSATIONAL_FALLBACK_SYSTEM},
+            {
+                "role": "user",
+                "content": (
+                    f"User message: {user_message}\n"
+                    f"Learner framework: "
+                    f"{session.framework or 'not yet chosen'}"
+                ),
+            },
+        ]
+        try:
+            response_text = "".join(
+                self.llm_client.chat(messages, stream=False)
+            ).strip()
+            if not response_text:
+                return _UNKNOWN_FALLBACK_MESSAGE
+            response_text = response_text[:500]
+            self._fallback_cache[cache_key] = response_text
+            if len(self._fallback_cache) > 64:
+                self._fallback_cache.clear()
+            return response_text
+        except Exception:
+            return _UNKNOWN_FALLBACK_MESSAGE
 
     def run(self, user_message: str, session: SessionState) -> OrchestratorResponse:
         """
@@ -450,11 +495,15 @@ class OrchestratorAgent(BaseAgent):
                     response = OrchestratorResponse(intent=intent, message=message, mcqs=mcqs)
 
             else:
-                message = (
-                    "I could not classify that request yet. "
-                    "Try: overview, mindmap, explain concept, progress, or schedule."
+                if self.llm_client and settings.orchestrator_llm_fallback:
+                    message = self._conversational_fallback(
+                        user_message, session
+                    )
+                else:
+                    message = _UNKNOWN_FALLBACK_MESSAGE
+                response = OrchestratorResponse(
+                    intent=UserIntent.UNKNOWN, message=message
                 )
-                response = OrchestratorResponse(intent=UserIntent.UNKNOWN, message=message)
 
         except NotImplementedError:
             # Some downstream agents are still stubs; fail clearly rather than crash.

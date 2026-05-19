@@ -587,7 +587,7 @@ graph TD
 | Component | Responsibility |
 |-----------|----------------|
 | **Frontend (Chainlit)** | Onboarding, chat UI, settings panel, and rendering of orchestrator outputs (Mermaid HTML, streaming text, MCQs). |
-| **Orchestrator Agent** | Classifies user intent (keyword-based), enforces the onboarding gate, routes to the right downstream component, returns a unified `OrchestratorResponse`. |
+| **Orchestrator Agent** | Classifies user intent via a **hybrid pipeline** (keyword fast-path → LLM fallback for ambiguous messages → conversational LLM reply for unclassifiable ones), enforces the onboarding gate, routes to the right downstream component, returns a unified `OrchestratorResponse`. Per-session caches memoise both classification and fallback results. |
 | **Analyzer Agent** | Retrieves and summarises documentation chunks from the RAG pipeline. Used as context for Generator outputs. |
 | **Generator Agent** | Produces Mermaid mind maps, concept summary cards, and multiple-choice questions grounded in the analyser's context. |
 | **Scheduler Agent** | Builds a deterministic day-by-day learning plan up to the user's deadline (Ebbinghaus reviews + exam recaps). |
@@ -602,7 +602,7 @@ graph TD
 1. Subclass `BaseAgent` in `src/studymind/agents/<your_agent>.py` and implement `run(...)`.
 2. Add any new prompt templates to `src/studymind/prompts/<your_agent>.py`.
 3. If the agent introduces a new user intent, add it to `UserIntent` in `src/studymind/core/schemas.py`.
-4. Wire the orchestrator routing logic in `src/studymind/agents/orchestrator.py` — add a keyword check in `classify_intent` and a branch in `run`.
+4. Wire the orchestrator routing logic in `src/studymind/agents/orchestrator.py` — add a keyword check in `_keyword_classify` (fast path), include the new intent in the LLM classifier prompt at `src/studymind/prompts/orchestrator.py` if it should be reachable via natural language, and add a branch in `run`.
 5. Instantiate the agent in `app.py:on_chat_start` (or wherever the orchestrator is built) so it gets passed in.
 6. Write unit tests in `tests/unit/test_<your_agent>.py`.
 

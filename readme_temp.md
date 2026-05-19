@@ -87,9 +87,16 @@ user message + session
         │
         ▼
 ┌──────────────────────────────────────────────────────┐
-│ 1. classify_intent(user_message)                     │
-│    Pure keyword matching on the lowercased text.     │
-│    Checked in priority order; first match wins.      │
+│ 1. classify_intent(user_message)  — hybrid pipeline  │
+│                                                      │
+│    a. _intent_cache hit?  ──► return cached intent   │
+│    b. _keyword_classify() on lowercased text         │
+│         (priority order; first match wins)           │
+│         → if not UNKNOWN, cache + return             │
+│    c. LLM fallback (single non-streaming call)       │
+│         → controlled by ORCHESTRATOR_LLM_FALLBACK    │
+│         → exception or garbage   ──► UNKNOWN         │
+│         → cache + return                             │
 └──────────────────────────────────────────────────────┘
         │
         ▼
@@ -114,8 +121,10 @@ user message + session
 │  REGISTER_EXAM      → exam_parser → session.add_exam │
 │  LIST_EXAMS         → session.list_exams → table     │
 │  REMOVE_EXAM        → exam_parser → session.remove   │
-│  PRACTICE_MCQ       → placeholder message            │
-│  UNKNOWN            → fallback message               │
+│  PRACTICE_MCQ       → Analyzer → Generator → MCQs    │
+│  UNKNOWN            → _conversational_fallback()     │
+│                       (friendly LLM reply, or static │
+│                        message if no LLM available)  │
 └──────────────────────────────────────────────────────┘
         │
         ▼
@@ -133,9 +142,13 @@ OrchestratorResponse(intent=..., message=..., <payload>)
 
 ---
 
-### How `classify_intent` works (keyword priority)
+### How `classify_intent` works (hybrid pipeline)
 
-It is **deliberately not an LLM call**. Predictable behaviour is easier to test than a model-based classifier at the MVP stage. The checks run in this order:
+Classification is a **three-tier funnel** that balances speed, cost, and naturalness. Each tier is tried in order; the first one that produces a non-UNKNOWN answer wins.
+
+**Tier 1 — Cache lookup.** Normalised cache key (`user_message.strip().lower()`) is checked against `self._intent_cache`. Same message in the same session = zero compute. Soft cap at 256 entries to bound memory.
+
+**Tier 2 — Keyword fast-path (`_keyword_classify`).** Pure substring matching on the lowercased text, checked in priority order:
 
 ```
 1. "register exam"                                → REGISTER_EXAM
@@ -147,10 +160,26 @@ It is **deliberately not an LLM call**. Predictable behaviour is easier to test 
 7. "progress" | "weak area" | "how am i doing"    → CHECK_PROGRESS
 8. "schedule" | "plan" | "deadline" | ...         → SCHEDULE_SESSION
 9. "overview" | "summary" | "big picture"         → GET_OVERVIEW
-10. anything else                                 → UNKNOWN
+10. anything else                                 → UNKNOWN (escalate to tier 3)
 ```
 
-Order matters: exam-registry intents are checked first so that a message like *"register exam: ML, date: ..."* doesn't accidentally match the broader `"schedule"` keyword later.
+Order matters: exam-registry intents are checked first so that a message like *"register exam: ML, date: ..."* doesn't accidentally match the broader `"schedule"` keyword later. Covers the common 95% of inputs instantly with zero API cost.
+
+**Tier 3 — LLM fallback (`_llm_classify`).** Only invoked when both the cache and keywords return UNKNOWN, and `ORCHESTRATOR_LLM_FALLBACK=true` (default). Sends a tightly-scoped classification prompt (`ORCHESTRATOR_SYSTEM` in `prompts/orchestrator.py`) to the LLM and parses a single-token reply into one of:
+
+```
+get_overview | generate_mindmap | explain_concept | practice_mcq |
+check_progress | schedule_session | list_exams | unknown
+```
+
+Notes:
+- `REGISTER_EXAM` and `REMOVE_EXAM` are **deliberately excluded** because they need structured payloads parsed from the message body (subject, date, topics) — letting the LLM "almost match" them would skip the parser and corrupt state.
+- Any exception (network error, malformed reply, unknown intent string) falls back to UNKNOWN. The frontend never crashes because of the classifier.
+- The kill-switch (`ORCHESTRATOR_LLM_FALLBACK=false` in `.env`) reverts the agent to a pure keyword classifier — useful for offline demos and tests.
+
+**Conversational fallback for UNKNOWN intents.** When everything above resolves to UNKNOWN, the orchestrator calls `_conversational_fallback()` instead of returning a static "could not classify" message. This sends a friendly system prompt (`CONVERSATIONAL_FALLBACK_SYSTEM`) plus the user's text and current framework to the LLM, capped at 500 characters and cached in `_fallback_cache` (soft cap 64). The user gets a natural reply to *"hello"*, *"who are you"*, or *"what can you do"* with a gentle nudge toward StudyMind's features. If the LLM is unavailable or errors, the orchestrator falls back to the static message — never a crash.
+
+**Cost model.** First UNKNOWN message in a session costs 2 LLM calls (one classify, one reply). Repeated identical messages cost 0 thanks to both caches. Clear-intent messages like *"show my schedule"* never touch the LLM at all.
 
 ---
 

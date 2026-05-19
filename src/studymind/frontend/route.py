@@ -4,16 +4,13 @@ import chainlit as cl
 
 from studymind.agents.orchestrator import OrchestratorAgent
 from studymind.core.exceptions import AgentError
-from studymind.core.llm_client import StudyMindLLMClient
 from studymind.core.schemas import OrchestratorResponse, UserIntent
 from studymind.core.session_state import SessionState
 from studymind.frontend.renderers import (
     render_concept_card,
     render_mcq,
     render_mindmap_as_image,
-    stream_response,
     stream_string,
-    sync_to_async_gen,
 )
 
 _STREAMING_INTENT = {UserIntent.SCHEDULE_SESSION, UserIntent.CHECK_PROGRESS}
@@ -22,7 +19,6 @@ _STREAMING_INTENT = {UserIntent.SCHEDULE_SESSION, UserIntent.CHECK_PROGRESS}
 async def route(
         user_message: str,
         session: SessionState,
-        client: StudyMindLLMClient,
         orchestrator: OrchestratorAgent
 ):
     """Mirror the orchestrator's routing with cl.Step visibility."""
@@ -102,7 +98,7 @@ async def route(
 
         orch_step.output = f"Intent: {response.intent.value}"
 
-    await _render_response(response, client, session)
+    await _render_response(response, session)
 
 
 async def _run_analyzer_pipeline(
@@ -285,7 +281,6 @@ async def _run_progress_pipeline(
 
 async def _render_response(
     response,
-    client: StudyMindLLMClient,
     session,
 ):
     """Route the OrchestratorResponse to the right Chainlit element."""
@@ -312,6 +307,4 @@ async def _render_response(
         await stream_string(response.message)
 
     else:
-        # unkown user intent - main model handles the response.
-        sync_stream = client.chat(session.conversation_history)
-        await stream_response(sync_to_async_gen(sync_stream))
+        await stream_string(response.message)

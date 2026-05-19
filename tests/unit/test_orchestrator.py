@@ -405,3 +405,97 @@ def test_run_reuses_cached_intent() -> None:
     response = agent.run(msg, session)  # internal classify — cache hit
     assert mock_llm.chat.call_count == 1
     assert response.intent == UserIntent.SCHEDULE_SESSION  # proves scheduler branch was reached
+
+
+# ── conversational fallback for UNKNOWN intents ────────────────────────────
+
+
+def test_unknown_intent_uses_conversational_fallback() -> None:
+    """When intent is UNKNOWN and LLM client is available, use conversational fallback."""
+    mock_llm = MagicMock()
+    mock_llm.chat.side_effect = [
+        iter(["unknown"]),                        # classify_intent _llm_classify
+        iter(["Hey! I'm StudyMind AI. Try: overview, mindmap, schedule."]),  # fallback
+    ]
+    agent = OrchestratorAgent(
+        _FakeAnalyzer(), _FakeGenerator(), _FakeScheduler(), llm_client=mock_llm
+    )
+    session = _make_ready_session()
+    response = agent.run("who are you", session)
+    assert response.intent == UserIntent.UNKNOWN
+    assert "Hey! I'm StudyMind" in response.message
+    assert mock_llm.chat.call_count == 2
+
+
+def test_conversational_fallback_gracefully_degrades_on_llm_error() -> None:
+    """If the conversational LLM call raises, return the static fallback message."""
+    mock_llm = MagicMock()
+    mock_llm.chat.side_effect = [
+        iter(["unknown"]),           # classify_intent _llm_classify
+        Exception("API down"),       # _conversational_fallback crashes
+    ]
+    agent = OrchestratorAgent(
+        _FakeAnalyzer(), _FakeGenerator(), _FakeScheduler(), llm_client=mock_llm
+    )
+    session = _make_ready_session()
+    response = agent.run("who are you", session)
+    assert response.intent == UserIntent.UNKNOWN
+    assert "could not classify" in response.message.lower()
+
+
+def test_conversational_fallback_not_called_without_llm_client() -> None:
+    """Without an LLM client the static fallback message is shown."""
+    agent = OrchestratorAgent(_FakeAnalyzer(), _FakeGenerator(), _FakeScheduler())
+    session = _make_ready_session()
+    response = agent.run("who are you", session)
+    assert response.intent == UserIntent.UNKNOWN
+    assert "could not classify" in response.message.lower()
+
+
+def test_conversational_fallback_works_before_onboarding() -> None:
+    """Conversational fallback must not crash when session.framework is empty."""
+    mock_llm = MagicMock()
+    mock_llm.chat.side_effect = [
+        iter(["unknown"]),
+        iter(["Hello! I'm here to help you learn. Try: overview, mindmap."]),
+    ]
+    agent = OrchestratorAgent(
+        _FakeAnalyzer(), _FakeGenerator(), _FakeScheduler(), llm_client=mock_llm
+    )
+    session = SessionState(framework="", deadline=date(2026, 6, 1))
+    response = agent.run("hello", session)
+    assert response.intent == UserIntent.UNKNOWN
+    assert "Hello! I'm here" in response.message
+
+
+def test_conversational_fallback_avoids_double_llm_call() -> None:
+    """Calling run() twice with the same unknown message only pays the LLM once."""
+    mock_llm = MagicMock()
+    mock_llm.chat.side_effect = [
+        iter(["unknown"]),
+        iter(["Hey there! StudyMind here. Try: overview."]),
+    ]
+    agent = OrchestratorAgent(
+        _FakeAnalyzer(), _FakeGenerator(), _FakeScheduler(), llm_client=mock_llm
+    )
+    session = _make_ready_session()
+    msg = "who are you"
+    agent.run(msg, session)   # first run: classify + fallback (2 calls)
+    agent.run(msg, session)   # second run: both caches hit (0 calls)
+    assert mock_llm.chat.call_count == 2
+
+
+def test_conversational_fallback_respects_500_char_cap() -> None:
+    """Very long LLM responses are truncated to 500 chars."""
+    mock_llm = MagicMock()
+    mock_llm.chat.side_effect = [
+        iter(["unknown"]),
+        iter(["x" * 2000]),        # ridiculously long response
+    ]
+    agent = OrchestratorAgent(
+        _FakeAnalyzer(), _FakeGenerator(), _FakeScheduler(), llm_client=mock_llm
+    )
+    session = _make_ready_session()
+    response = agent.run("rambling unclassifiable thing", session)
+    assert response.intent == UserIntent.UNKNOWN
+    assert len(response.message) <= 500
