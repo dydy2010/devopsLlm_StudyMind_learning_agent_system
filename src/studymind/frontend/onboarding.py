@@ -31,6 +31,23 @@ async def ask_until_valid(prompt: str, validate_fn=None, timeout: int = 120) -> 
         return value
 
 
+# MVP supports only PyTorch — the RAG store is populated from PyTorch docs and
+# the topic catalog is hardcoded to PyTorch. Other frameworks would silently
+# return PyTorch content via fallback, which confuses the user.
+_SUPPORTED_FRAMEWORKS: set[str] = {"pytorch"}
+
+
+def framework_validator(value: str) -> str | None:
+    """Reject any framework other than PyTorch in the current MVP."""
+    if value.strip().lower() in _SUPPORTED_FRAMEWORKS:
+        return None
+    return (
+        f"⚠️ `{value}` is not supported yet. "
+        "The current MVP only covers **PyTorch**. "
+        "Please type `pytorch` to continue."
+    )
+
+
 def proficiency_validator(value: str) -> str | None:
     "A helper that validate the user provider proficiency level"
     error_msg = (
@@ -65,8 +82,11 @@ async def onboarding(session: SessionState):
     cl.user_session.set("onboarded", True)
 
     framework = await ask_until_valid(
-        prompt="Which framework do you wish to learn?",
-    )  # No particular validation for now
+        prompt="Which framework do you wish to learn? (currently supported: `pytorch`)",
+        validate_fn=framework_validator,
+    )
+    # Normalise to the canonical lowercase form used by the topic catalog and RAG store.
+    framework = framework.strip().lower()
     cl.user_session.set("framework", framework)
 
     level = await ask_until_valid(

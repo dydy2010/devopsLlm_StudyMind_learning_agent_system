@@ -67,11 +67,12 @@ async def render_mindmap_as_image(response: OrchestratorResponse) -> None:
     except Exception:
         await cl.Message(
             content=(
-                "Sorry, some wrong happened during the mindmap rendering. "
-                "Please, try again!"
+                "Sorry, something went wrong while rendering the mindmap. "
+                "Please try again."
             ),
-            author="StudyMind AI"
-        )
+            author="StudyMind AI",
+        ).send()
+        return
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
         tmp_path = f.name

@@ -277,6 +277,9 @@ class OrchestratorAgent(BaseAgent):
                 "calendar",
                 "study routine",
                 "learning path",
+                "learning journey",
+                "study journey",
+                "roadmap",
                 "organize my study",
             ]
         ):
