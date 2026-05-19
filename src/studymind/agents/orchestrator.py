@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from studymind.core import progress as progress_tracker
+from studymind.core.config import settings
 from studymind.core.exam_parser import (
     REGISTER_FORMAT_HINT,
     REMOVE_FORMAT_HINT,
@@ -23,6 +24,7 @@ from studymind.core.exam_parser import (
 )
 from studymind.core.schemas import OrchestratorResponse, UserIntent
 from studymind.core.session_state import SessionState
+from studymind.prompts.orchestrator import ORCHESTRATOR_SYSTEM, ORCHESTRATOR_USER_TEMPLATE
 
 from .analyzer import AnalyzerAgent
 from .base import BaseAgent
@@ -138,14 +140,44 @@ class OrchestratorAgent(BaseAgent):
         # opt-in via SchedulerConfig.enable_llm_enhanced).
         self.scheduler = scheduler or SchedulerAgent(llm_client=llm_client)
         self.llm_client = llm_client
+        self._intent_cache: dict[str, UserIntent] = {}
 
     def classify_intent(self, user_message: str) -> UserIntent:
-        """Classify user intent with a deterministic keyword-based strategy.
+        """Classify user intent with a fast keyword path and an LLM fallback.
 
-        This is intentionally simple for the MVP: predictable behavior is easier
-        to test than an LLM-based classifier at this stage.
+        Keywords cover the common 95 % of inputs instantly with zero API cost.
+        Ambiguous messages that keywords cannot resolve trigger a lightweight
+        LLM call (one non-streaming round-trip). Results are cached so
+        ``route.py`` calling ``classify_intent()`` twice only pays once.
         """
-        text = user_message.strip().lower()
+        cache_key = user_message.strip().lower()
+
+        # Cache hit: avoid double LLM calls when route.py calls us twice.
+        if cache_key in self._intent_cache:
+            return self._intent_cache[cache_key]
+
+        # Fast path: keyword matching (unchanged logic).
+        intent = self._keyword_classify(cache_key)
+        if intent != UserIntent.UNKNOWN:
+            self._intent_cache[cache_key] = intent
+            return intent
+
+        # LLM fallback only for genuinely ambiguous messages.
+        if self.llm_client and settings.orchestrator_llm_fallback:
+            # TODO: Pass temperature=0 for deterministic classification once
+            #       StudyMindLLMClient.chat() exposes it.
+            intent = self._llm_classify(user_message)
+            self._intent_cache[cache_key] = intent
+            # Soft cap to prevent unbounded growth in very long sessions.
+            if len(self._intent_cache) > 256:
+                self._intent_cache.clear()
+            return intent
+
+        self._intent_cache[cache_key] = UserIntent.UNKNOWN
+        return UserIntent.UNKNOWN
+
+    def _keyword_classify(self, text: str) -> UserIntent:
+        """Deterministic keyword-based intent classification."""
         if not text:
             return UserIntent.UNKNOWN
 
@@ -256,6 +288,22 @@ class OrchestratorAgent(BaseAgent):
         ):
             return UserIntent.GET_OVERVIEW
         return UserIntent.UNKNOWN
+
+    def _llm_classify(self, user_message: str) -> UserIntent:
+        """Call the LLM to classify an ambiguous message."""
+        messages = [
+            {"role": "system", "content": ORCHESTRATOR_SYSTEM},
+            {
+                "role": "user",
+                "content": ORCHESTRATOR_USER_TEMPLATE.format(user_message=user_message),
+            },
+        ]
+        try:
+            response_text = "".join(self.llm_client.chat(messages, stream=False))
+            cleaned = response_text.strip().lower()
+            return UserIntent(cleaned)
+        except Exception:
+            return UserIntent.UNKNOWN
 
 
     def run(self, user_message: str, session: SessionState) -> OrchestratorResponse:

@@ -46,8 +46,8 @@ def empty_rag(monkeypatch) -> None:
 class _FakeAnalyzer:
     """Minimal analyzer stub returning deterministic topic/summary data."""
 
-    def run(self, query: str) -> AnalyzerOutput:
-        return AnalyzerOutput(topic="Autograd", summary=f"Summary for: {query}", source_chunks=["c1"])
+    def run(self, query: str, session: SessionState | None = None, intent: UserIntent | None = None) -> AnalyzerOutput:
+        return AnalyzerOutput(topic="Autograd", summary=f"Summary for: {query}")
 
 
 class _FakeGenerator:
@@ -348,3 +348,60 @@ def test_non_artefact_intent_stores_full_message_in_history() -> None:
 
     last_assistant_msg = session.conversation_history[-1]
     assert last_assistant_msg["content"] == response.message
+
+
+# ── hybrid LLM classification ────────────────────────────────────────────────
+
+
+def test_keyword_fast_path_no_llm_call() -> None:
+    """Clear keywords route instantly; LLM client is never touched."""
+    mock_llm = MagicMock()
+    agent = OrchestratorAgent(llm_client=mock_llm)
+    intent = agent.classify_intent("show my schedule")
+    assert intent == UserIntent.SCHEDULE_SESSION
+    mock_llm.chat.assert_not_called()
+
+
+def test_ambiguous_message_triggers_llm_fallback() -> None:
+    """When keywords return UNKNOWN, the LLM fallback resolves the intent."""
+    mock_llm = MagicMock()
+    mock_llm.chat.return_value = iter(["schedule_session"])
+    agent = OrchestratorAgent(llm_client=mock_llm)
+    intent = agent.classify_intent("I feel lost, what should I study today?")
+    assert intent == UserIntent.SCHEDULE_SESSION
+    mock_llm.chat.assert_called_once()
+
+
+def test_llm_error_gracefully_falls_back() -> None:
+    """If the LLM call raises an exception, return UNKNOWN safely."""
+    mock_llm = MagicMock()
+    mock_llm.chat.side_effect = Exception("API error")
+    agent = OrchestratorAgent(llm_client=mock_llm)
+    intent = agent.classify_intent("something weird and ambiguous")
+    assert intent == UserIntent.UNKNOWN
+
+
+def test_cache_avoids_double_llm_call() -> None:
+    """Calling classify_intent twice with the same message only hits the LLM once."""
+    mock_llm = MagicMock()
+    mock_llm.chat.return_value = iter(["schedule_session"])
+    agent = OrchestratorAgent(llm_client=mock_llm)
+    msg = "I feel lost, what should I study today?"
+    agent.classify_intent(msg)
+    agent.classify_intent(msg)
+    assert mock_llm.chat.call_count == 1
+
+
+def test_run_reuses_cached_intent() -> None:
+    """orchestrator.run() should not re-pay the LLM when the cache already has the intent."""
+    mock_llm = MagicMock()
+    mock_llm.chat.return_value = iter(["schedule_session"])
+    agent = OrchestratorAgent(
+        _FakeAnalyzer(), _FakeGenerator(), _FakeScheduler(), llm_client=mock_llm
+    )
+    session = SessionState(framework="PyTorch", deadline=date(2026, 6, 1))
+    msg = "I feel lost, what should I study today?"
+    agent.classify_intent(msg)   # first call — LLM hit
+    response = agent.run(msg, session)  # internal classify — cache hit
+    assert mock_llm.chat.call_count == 1
+    assert response.intent == UserIntent.SCHEDULE_SESSION  # proves scheduler branch was reached

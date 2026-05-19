@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     # the learner (session.get_weak_areas()). Added on top of the normal top_k.
     analyzer_reinforcement_chunks: int = Field(2, alias="ANALYZER_REINFORCEMENT_CHUNKS")
 
+    # Orchestrator LLM fallback for ambiguous intent classification
+    orchestrator_llm_fallback: bool = Field(True, alias="ORCHESTRATOR_LLM_FALLBACK")
+
     # App
     app_env: str = Field("dev", alias="APP_ENV")
     log_level: str = Field("INFO", alias="LOG_LEVEL")
