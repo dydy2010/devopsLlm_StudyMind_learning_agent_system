@@ -21,11 +21,13 @@ async def route(
 ):
     """Mirror the orchestrator's routing with cl.Step visibility."""
 
-    # Classify intent first so we can label steps accurately
-    intent = orchestrator.classify_intent(user_message)
-
     async with cl.Step(name="🧠 Orchestrator", type="run", default_open=True) as orch_step:
         orch_step.input = user_message
+
+        async with cl.Step(name="🎯 Classifying intent", type="tool") as cls_step:
+            cls_step.input = user_message
+            intent = await asyncio.to_thread(orchestrator.classify_intent, user_message)
+            cls_step.output = intent.value
 
         if intent == UserIntent.GENERATE_MINDMAP:
             response = await _run_mindmap_pipeline(
