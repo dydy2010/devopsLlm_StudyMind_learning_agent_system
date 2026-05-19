@@ -39,7 +39,7 @@ def proficiency_validator(value: str) -> str | None:
     )
     return (
         None
-        if value.lower() in ["beginner", "intermediate", "advanced"]
+        if value.strip().lower() in ["beginner", "intermediate", "advanced"]
         else error_msg
     )
 
@@ -47,7 +47,7 @@ def proficiency_validator(value: str) -> str | None:
 def date_validator(value: str):
     "A helper that validate the user provider date"
     try:
-        d = date.fromisoformat(value)
+        d = date.fromisoformat(value.strip())
     except ValueError:
         return (
             f"⚠️ `{value}` is not a valid date."
