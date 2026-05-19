@@ -12,19 +12,20 @@ async def ask_until_valid(prompt: str, validate_fn=None, timeout: int = 120) -> 
         str   → invalid, returned string is shown as the error message
     """
     while True:
-        res = await cl.AskUserMessage(content=prompt, timeout=timeout).send()
+        res = await cl.AskUserMessage(content=prompt, timeout=timeout, author="StudyMind AI").send()
         value = (res or {}).get("output", "").strip()
 
         if not value:
             await cl.Message(
-                content="⚠️ This field cannot be empty. Please try again."
+                content="⚠️ This field cannot be empty. Please try again.",
+                author="StudyMind AI"
             ).send()
             continue
 
         if validate_fn:
             error = validate_fn(value)
             if error:
-                await cl.Message(content=error).send()
+                await cl.Message(content=error, author="StudyMind AI").send()
                 continue
 
         return value
@@ -90,5 +91,6 @@ async def onboarding(session: SessionState):
             f" up to **{level}** level"
             f" by **{deadline_str}**. "
             "Ask me anything."
-        )
+        ),
+        author="StudyMind AI"
     ).send()
