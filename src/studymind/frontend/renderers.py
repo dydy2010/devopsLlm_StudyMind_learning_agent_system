@@ -51,7 +51,7 @@ async def stream_response(stream) -> cl.Message:
     async for token in stream:
         await msg.stream_token(token)
 
-    msg.update()
+    await msg.update()
     return msg
 
 

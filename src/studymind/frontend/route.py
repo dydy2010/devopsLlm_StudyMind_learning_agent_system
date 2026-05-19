@@ -48,6 +48,8 @@ async def route(
                 session,
                 orchestrator
             )
+            if response is None:
+                return None
 
         elif intent == UserIntent.PRACTICE_MCQ:
             response = await _run_mcq_pipeline(
@@ -55,8 +57,10 @@ async def route(
                 session,
                 orchestrator
             )
+            if response is None:
+                return None
 
-        elif intent in UserIntent.GET_OVERVIEW:
+        elif intent == UserIntent.GET_OVERVIEW:
             response = await _run_analyzer_pipeline(
                 user_message,
                 session,
