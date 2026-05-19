@@ -89,23 +89,74 @@ The high-level data flow follows these steps:
 | Linting | ruff, mypy |
 | DevOps | pre-commit hooks, GitHub Actions (placeholder) |
 
-## 3.2 RAG Pipeline (AnalyzerAgent)
+## 3.2 RAG Pipeline
 
-The AnalyzerAgent implements a three-stage retrieval pipeline:
+StudyMind grounds every LLM response in retrieved documentation rather than relying on model memory. The pipeline runs in three sequential phases: **ingestion**, **embedding & storage**, and **retrieval**.
 
-**Step 1 — Hybrid Retrieval:** BM25 keyword retriever + MMR vector retriever merged with Reciprocal Rank Fusion (RRF). This combines exact lexical matching with semantic similarity.
+### Ingestion
 
-**Step 2 — Cross-Encoder Reranking:** A sentence-transformers cross-encoder scores each `(query, chunk)` pair, providing 10–15x better relevance ordering than cosine similarity alone.
+The ingestion module (`rag/ingestion.py`) fetches PyTorch documentation from a curated URL list and prepares it for embedding.
 
-**Step 3 — Lost-in-the-Middle Ordering:** The top chunks are reordered so the highest-scoring chunks appear at the beginning and end of the context window, mitigating the LLM tendency to forget middle content.
+**Web crawling.** `crawl4ai` drives a headless Chromium browser to handle JavaScript-rendered pages. After the page loads, BeautifulSoup locates the main article body with a CSS selector cascade (`article → [role='main'] → main → .document → body`) and strips navigation, sidebars, and cookie banners. The cleaned HTML is converted to Markdown. A `manifest.json` records each slug-to-URL mapping so retrieved chunks can later carry source citations.
 
-Additional Analyzer features:
-- **Query breadth classification:** An LLM decides whether a query is broad (needing decomposition) or specific.
-- **Follow-up reformulation:** Pronoun-based follow-ups ("explain it more") are rewritten into self-contained queries using conversation history.
-- **Topic canonicalization:** A three-stage cascade (token-subset on chunk sections → token-overlap on catalog → LLM fallback) maps raw queries to canonical topic names.
-- **Out-of-scope detection:** If the maximum reranker score falls below a configurable threshold, the agent returns a polite off-topic message without invoking downstream generators.
+**Two-stage chunking.** Raw Markdown is split in two passes:
 
-## 3.3 GeneratorAgent
+1. `MarkdownHeaderTextSplitter` divides content along `#`, `##`, and `###` headers, keeping each chunk within one semantic section.
+2. `RecursiveCharacterTextSplitter` (token-aware) further splits large sections to respect the embedding model's 512-token hard limit. The default target is 450 tokens with a 50-token overlap, leaving room for special tokens.
+
+Each chunk is prefixed with its header breadcrumb — for example, `torch.nn > Linear\n\n{body}` so the embedding encodes the chunk's structural context alongside its content.
+
+### Embedding & Storage
+
+`rag/embeddings.py` converts chunks to dense vectors using **BAAI/bge-small-en-v1.5**, a lightweight 33 M-parameter bi-encoder tuned for retrieval tasks. Embeddings are L2-normalized at generation time, enabling direct cosine similarity without additional scaling. The model is loaded once and reused for all subsequent requests.
+
+Vectors and metadata are saved to disk in a local **ChromaDB** store (`data/vectordb/`). The store is wiped on every rebuild to prevent duplicate entries. A thin `VectorStore` wrapper (`rag/vector_store.py`) decouples retrieval code from the backend so switching to FAISS requires no changes in the retriever.
+
+### Retrieval
+
+The file `rag/retriever.py` exposes a single `retrieve(query, top_k)` function consumed by the `AnalyzerAgent`. Retrieval runs in three stages, with all components loaded on the first query and reused for all subsequent ones.
+
+**Stage 1 — Hybrid Search.** Twenty candidate chunks are fetched from a **BM25** keyword retriever (exact lexical match) and an **MMR vector** retriever which finds semantically relevant chunks while avoiding near-duplicates in parallel. The two ranked lists are merged with **Reciprocal Rank Fusion** which combines both rankings by rewarding chunks that score well in both lists, regardless of their raw scores.
+
+**Stage 2 — Cross-Encoder Reranking.** A `cross-encoder/ms-marco-MiniLM-L-6-v2` model scores each `(query, chunk)` pair jointly. Unlike the bi-encoder used for embedding, the cross-encoder sees both texts together, capturing query-document interactions that cosine similarity cannot model. This step delivers 10–15× better relevance ordering. The raw logit scores are returned to the `AnalyzerAgent` for out-of-scope detection: a maximum score below a configurable threshold signals that the query falls outside the indexed documentation.
+
+**Stage 3 — Lost-in-the-Middle Ordering.** The final top-k chunks are reordered so the highest- and lowest-scoring chunks occupy the first and last positions of the context window. This compensates for the LLM tendency to under-attend to middle content, ensuring the strongest evidence is never buried.
+
+## 3.3 Analyzer Agent
+
+The Analyzer is the first agent the Orchestrator calls for any learning-related question. Its job is to turn a raw user message into a structured result that downstream agents can use directly. It is **stateless** — it reads the session but never writes to it. The Orchestrator updates the session after receiving the result.
+
+**Inputs:**
+
+- `query` — the raw message typed by the user
+- `session` — the user's learning profile: chosen framework, proficiency level, covered topics, weak areas, and conversation history
+- `intent` — what the result will be used for: `GET_OVERVIEW` (a chat reply), `GENERATE_MINDMAP`, or `EXPLAIN_CONCEPT`
+
+**Output — `AnalyzerOutput`:**
+
+- `topic` — the standard name of the concept the question is about (e.g. `"Autograd"`)
+- `summary` — a ready-to-use text, shaped for the requested intent and the user's level
+- `source_chunks` — the documentation passages used, with URL and section for citations
+- `is_in_scope` — `False` if the question is not covered by the indexed documentation
+- `is_weak_area` — `True` if the topic is one the user is currently struggling with
+
+**Processing pipeline:**
+
+The `run()` method works in six steps:
+
+1. **Query classification.** An LLM decides whether the question asks for a broad overview ("explain everything about PyTorch") or targets a specific concept ("what is nn.Module"). Broad and specific questions follow different retrieval paths.
+
+2. **Query preprocessing.** Specific queries get the framework name prepended (e.g. "PyTorch what is nn.Module") to improve retrieval — no LLM needed. Pronoun-based follow-ups such as "explain it more" are detected and rewritten into a self-contained question using the last two conversation turns.
+
+3. **Retrieval.** Specific queries trigger a single call to the RAG retriever described in section 3.2. Broad queries are first broken into several focused sub-queries by the LLM; each sub-query retrieves its own chunks, which are then scored, deduplicated, and merged into one ranked list.
+
+4. **Out-of-scope check.** If the highest relevance score among all retrieved chunks falls below a configurable threshold, the Analyzer returns immediately with `is_in_scope=False` and a polite message. No LLM summarisation is called, and the Generator is never invoked.
+
+5. **Topic canonicalization.** The Analyzer maps the raw question to a standard topic name from the framework's catalog. It tries three approaches in order: matching tokens from chunk section headers, matching tokens from the query itself, and as a last resort asking the LLM to choose from the catalog. This canonical name is what the Orchestrator records in the session under covered topics.
+
+6. **Summarization.** A final LLM call produces the summary. The system prompt adapts to the user's proficiency level (beginner, intermediate, or advanced). The user prompt varies by intent: an overview intent produces a paragraph with inline citations, a mind map intent produces a nested bullet outline, and a concept explanation intent produces a five-section card (Definition, When to use, Key API, Code shape, Common pitfall). If the topic is a weak area, extra foundational chunks are pulled from the RAG store and the prompt instructs the LLM to reinforce prerequisites before advancing.
+
+## 3.4 GeneratorAgent
 
 The GeneratorAgent produces three artefact types:
 
@@ -117,7 +168,7 @@ The GeneratorAgent produces three artefact types:
 
 All three methods implement a **single-retry strategy**: one failure triggers a correction suffix at lower temperature (`0.1`); a second failure surfaces a descriptive error to the Orchestrator.
 
-## 3.4 SchedulerAgent
+## 3.5 SchedulerAgent
 
 The scheduler is fully deterministic and requires no LLM by default.
 
@@ -134,7 +185,7 @@ The scheduler is fully deterministic and requires no LLM by default.
 
 The `SchedulerConfig` dataclass exposes tunable knobs (durations, review offsets, feature gates) so behaviour can be adjusted without code changes. An optional LLM polish path is wired but disabled by default; if enabled and the LLM fails, the deterministic plan is returned silently.
 
-## 3.5 Progress Tracker
+## 3.6 Progress Tracker
 
 The Progress Tracker is a pure analysis layer on `SessionState` with zero LLM dependency:
 
@@ -146,7 +197,7 @@ The Progress Tracker is a pure analysis layer on `SessionState` with zero LLM de
 
 The report is rendered as a self-contained markdown block with a Unicode progress bar, strong/weak area table, and a contextual tip.
 
-## 3.6 Session State & Data Models
+## 3.7 Session State & Data Models
 
 `SessionState` is a JSON-serializable dataclass that holds:
 - Learner profile (`framework`, `target_level`, `deadline`)
@@ -157,7 +208,7 @@ The report is rendered as a self-contained markdown block with a Unicode progres
 
 All agent inputs/outputs are typed with Pydantic models (`AnalyzerOutput`, `ConceptCard`, `MindMapOutput`, `MCQ`, `LearningPlan`, `ProgressReport`, `OrchestratorResponse`) so contracts are explicit and validated at runtime.
 
-## 3.7 DevOps & Tooling — Course Concepts Applied
+## 3.8 DevOps & Tooling — Course Concepts Applied
 
 This subsection explicitly connects our tooling and workflow to the DevOps and LLMs course curriculum.
 
