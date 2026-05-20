@@ -20,14 +20,11 @@ format:
     keep-tex: false
 bibliography: ./references.bib
 ---
+\newpage
 
 \begin{abstract}
 StudyMind is an MVP multi-agent AI learning assistant designed to address the limitations of passive self-study for postgraduate students mastering technical software frameworks. The system coordinates four specialised agents — Analyzer, Generator, Scheduler, and Progress Tracker — under a central Orchestrator, backed by a hybrid retrieval-augmented generation (RAG) pipeline and a multi-provider large language model (LLM) client. This report describes the motivation, architecture, implementation details, evaluation outcomes, known limitations, and planned future work for the StudyMind system.
 \end{abstract}
-
----
-
-\newpage
 
 # 1. Introduction & Motivation
 
