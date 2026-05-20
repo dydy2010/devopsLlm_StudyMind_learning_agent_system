@@ -270,7 +270,7 @@ mindmap
 
 **Screenshot — Mind map rendered in Chainlit:**
 
-![Generated PyTorch mind map: the central PyTorch node branches into Tensors, nn.Module, optimizers, and autograd, each annotated with "why" and "how" labels.](scrennshot/Screenshot%202026-05-19%20at%2014.37.22.png){width=80%}
+![Generated PyTorch mind map: the central PyTorch node branches into Tensors, nn.Module, optimizers, and autograd, each annotated with "why" and "how" labels.](screenshot/Screenshot%202026-05-19%20at%2014.37.22.png){width=80%}
 
 **Concept Card example:** User types *"explain autograd"*.
 
@@ -284,7 +284,7 @@ mindmap
 
 **Screenshot — Concept card rendered in Chainlit:**
 
-![Concept card for "what is tensor": shows the Definition, When to Use, and Key API sections rendered in the Chainlit chat window.](scrennshot/Screenshot%202026-05-19%20at%2013.55.35.png){width=80%}
+![Concept card for "what is tensor": shows the Definition, When to Use, and Key API sections rendered in the Chainlit chat window.](screenshot/Screenshot%202026-05-19%20at%2013.55.35.png){width=80%}
 
 **MCQ example:** User types *"quiz me on optimizers"*.
 
@@ -311,7 +311,7 @@ The Scheduler returns a markdown table:
 
 **Screenshot — Personalized schedule rendered in Chainlit:**
 
-![Study plan for PyTorch with a 3-day horizon: shows a markdown table with Date, Topic, Activity, and Duration columns, including Study and Review activities.](scrennshot/Screenshot%202026-05-19%20at%2014.37.00.png){width=80%}
+![Study plan for PyTorch with a 3-day horizon: shows a markdown table with Date, Topic, Activity, and Duration columns, including Study and Review activities.](screenshot/Screenshot%202026-05-19%20at%2014.37.00.png){width=80%}
 
 ### Flow 4 — Progress Check
 
@@ -335,7 +335,7 @@ Deadline:    10 day(s) remaining
 
 **Screenshot — Progress report rendered in Chainlit:**
 
-![Progress dashboard for PyTorch: shows Completion percentage with a Unicode bar, a 1-day Streak, and 3 days remaining until the deadline, followed by a contextual recommendation.](scrennshot/Screenshot%202026-05-19%20at%2014.36.49.png){width=80%}
+![Progress dashboard for PyTorch: shows Completion percentage with a Unicode bar, a 1-day Streak, and 3 days remaining until the deadline, followed by a contextual recommendation.](screenshot/Screenshot%202026-05-19%20at%2014.36.49.png){width=80%}
 
 ### Flow 5 — Exam Registry
 

@@ -7,7 +7,7 @@ format:
   pdf:
     toc: true
     toc-depth: 2
-    number-sections: true
+    number-sections: false
     colorlinks: true
     geometry:
       - top=25mm
@@ -26,6 +26,8 @@ StudyMind is an MVP multi-agent AI learning assistant designed to address the li
 \end{abstract}
 
 ---
+
+\newpage
 
 # 1. Introduction & Motivation
 
@@ -316,7 +318,7 @@ mindmap
       backward()[how: computes gradients via chain rule]
 ```
 
-![Generated PyTorch mind map rendered in the Chainlit UI.](scrennshot/Screenshot%202026-05-19%20at%2014.37.22.png){width=75%}
+![Generated PyTorch mind map rendered in the Chainlit UI.](screenshot/Screenshot%202026-05-19%20at%2014.37.22.png){width=75%}
 
 **Concept card.** The query "explain autograd" triggers the `EXPLAIN_CONCEPT` intent. The table below shows the structured output produced by the Generator.
 
@@ -328,7 +330,7 @@ mindmap
 | Code | `y = model(x); loss = criterion(y, target); loss.backward(); optimizer.step()` |
 | Pitfall | Omitting `optimizer.zero_grad()` accumulates gradients across batches, leading to incorrect parameter updates. |
 
-![Concept card for "what is tensor" rendered in the Chainlit chat window.](scrennshot/Screenshot%202026-05-19%20at%2013.55.35.png){width=75%}
+![Concept card for "what is tensor" rendered in the Chainlit chat window.](screenshot/Screenshot%202026-05-19%20at%2013.55.35.png){width=75%}
 
 ## A.3 Personalised Study Schedule {.unnumbered}
 
@@ -342,13 +344,13 @@ The query "create my study schedule" triggers the `SCHEDULE_SESSION` intent. The
 | 2026-05-21 | Autograd | Review | 20 min |
 | 2026-05-21 | nn.Module | Study | 30 min |
 
-![Personalised study schedule rendered in the Chainlit chat window.](scrennshot/Screenshot%202026-05-19%20at%2014.37.00.png){width=75%}
+![Personalised study schedule rendered in the Chainlit chat window.](screenshot/Screenshot%202026-05-19%20at%2014.37.00.png){width=75%}
 
 ## A.4 Progress Check {.unnumbered}
 
 The query "how am I doing?" triggers the `CHECK_PROGRESS` intent. The Progress Tracker computes and renders a dashboard from session state, including a completion bar, study streak, days until deadline, and a strong/weak area breakdown.
 
-![Progress dashboard rendered in the Chainlit interface.](scrennshot/Screenshot%202026-05-19%20at%2014.36.49.png){width=75%}
+![Progress dashboard rendered in the Chainlit interface.](screenshot/Screenshot%202026-05-19%20at%2014.36.49.png){width=75%}
 
 ## A.5 Exam Registration {.unnumbered}
 
