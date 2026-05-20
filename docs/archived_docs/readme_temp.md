@@ -1194,3 +1194,57 @@ See `.env.example` for all available options.
 - **GeneratorAgent** — stub (raises `NotImplementedError`)
 - **Frontend** — Chainlit app with onboarding flow
 - **RAG pipeline** — ingestion and retrieval working
+
+---
+
+## Framework Choice: Custom Agentic Harness vs. LangChain / LangGraph
+
+StudyMind does **not** use LangChain or LangGraph. It implements the **agentic LLM harness pattern** from the HSLU course directly.
+
+### What we built
+
+- A **central Orchestrator** classifies user intent and routes to specialized agents
+- Each agent (`Analyzer`, `Generator`, `Scheduler`, `ProgressTracker`) has a **single purpose** and **typed I/O contracts** via Pydantic
+- Communication happens through plain Python function calls, not a framework abstraction
+
+### Why custom over LangChain / LangGraph
+
+| Reason | Explanation |
+|---|---|
+| **Course requirement** | The HSLU course explicitly teaches the agentic harness pattern. Implementing it manually demonstrates understanding of the underlying concepts. |
+| **Full control** | LangChain hides routing logic behind decorators. Our `orchestrator.py` shows the professor exactly how intent classification and fallback work. |
+| **Typed contracts** | We use Pydantic v2 models to enforce data shapes at agent boundaries. LangChain's typing is looser and often string-based. |
+| **No dependency bloat** | LangChain pulls in 30+ transitive dependencies. Our project has ~10 direct dependencies — easier to explain and debug. |
+| **Educational clarity** | A professor can read `orchestrator.classify_intent()` and see the keyword heuristic + LLM fallback in 30 lines. LangChain's equivalent is buried in a `RunnableSequence`. |
+
+### Comparison
+
+| Aspect | Custom (StudyMind) | LangChain | LangGraph |
+|---|---|---|---|
+| **Framework** | Custom Python | LLM orchestration library | Graph-based agent workflows |
+| **Control** | Full | Medium (wrapped in chains) | Medium (wrapped in graph nodes) |
+| **Learning value** | High (implements course pattern) | Low (uses pre-built abstractions) | Medium (learns graph concepts) |
+| **Best for** | Course projects, strict typing, small agent count | Rapid prototyping, simple RAG | Complex multi-agent workflows |
+| **Our justification** | Course pattern + transparency + testability | Hides too much logic | Overkill for 4 linear agents |
+
+### Is this a good choice?
+
+**Yes, for this project.**
+
+- **Transparency**: Every routing decision is visible in `orchestrator.py`. No hidden framework logic.
+- **Testability**: Each agent is independently unit-testable because they are plain Python classes with explicit inputs/outputs.
+- **Schema safety**: `ConceptCard`, `MCQ`, `MindMapOutput` are Pydantic models — the LLM output is validated before it reaches the UI.
+- **Lightweight**: No framework version conflicts or breaking changes from LangChain's rapid release cycle.
+
+**The caveat:** We wrote ~200 lines of orchestration code that LangGraph would provide for free (state management, graph visualization). For a production system with 10+ agents, LangGraph's built-in state persistence and visual debugging would save time. Our MVP has only 4 agents, so the overhead wasn't justified.
+
+### How to justify this in your presentation
+
+**One-liner:**
+> "We implemented the agentic LLM harness pattern directly rather than using LangChain or LangGraph. This gives us full control over intent routing, strict Pydantic-typed contracts between agents, and zero framework abstraction overhead — at the cost of writing ~200 lines of custom orchestration code."
+
+**If asked "Why not LangChain?"**
+> "LangChain's `AgentExecutor` is a black box for routing logic. Our `OrchestratorAgent` makes every decision — keyword heuristic, LLM fallback, onboarding gate — explicit and testable. For a course project, that transparency is the point."
+
+**If asked "Would you use LangGraph in production?"**
+> "Yes, if we scaled beyond 4 agents. LangGraph's state persistence and graph visualization would be worth the dependency. For our MVP scope, plain Python is simpler and clearer."

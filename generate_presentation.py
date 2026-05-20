@@ -285,9 +285,97 @@ def create_presentation():
         "Onboarding Gate: explain why we block incomplete sessions (prevents bad RAG results).\n"
         "Multi-Provider: mention we can swap providers without changing agent code.\n"
         "Key course concept: agentic LLM harness pattern.\n"
-        "Transition: 'Next, the Scheduler — the component that decides what you study and when.'")
+        "Transition: 'Before diving into the Scheduler, let me explain why we built this with plain Python instead of frameworks.'")
 
-    # ── Slide 5: Scheduler ──────────────────────────────────────────────────
+    # ── Slide 5: Why Plain Python? ──────────────────────────────────────────
+    slide = prs.slides.add_slide(blank_layout)
+    set_slide_bg(slide, BG_ALT)
+
+    add_text_box(slide, Inches(0.8), Inches(0.3), Inches(11.7), Inches(0.6),
+                 "Why We Chose Plain Python Over Frameworks", HEADING_SIZE, TITLE_COLOR, True)
+
+    # Three comparison cards
+    comparisons = [
+        ("CUSTOM (StudyMind)", [
+            "User → Orchestrator.classify_intent()",
+            "→ keyword heuristic (fast, zero cost)",
+            "→ LLM fallback (robust)",
+            "→ route to Agent.run()",
+            "→ Pydantic validation before response",
+            "",
+            "Code: Plain Python. Full visibility. No magic.",
+        ], ACCENT_GREEN, "Full control, typed contracts, zero framework overhead"),
+        ("LANGCHAIN", [
+            "User → LLMChain / RetrievalQA / AgentExecutor",
+            "→ Pre-built wrappers hide the routing",
+            "→ Prompt templates are string-based",
+            "→ Output parsing is often regex-based",
+            "",
+            "Good for: Quick prototypes, simple RAG chains",
+            "Weak for: Custom intent routing, strict schema enforcement",
+        ], RGBColor(0x94, 0xA3, 0xB8), "Abstraction hides logic; harder to debug"),
+        ("LANGGRAPH", [
+            "User → StateGraph → nodes (agents) → conditional edges",
+            "→ Graph-based workflow definition",
+            "→ Built-in persistence and human-in-the-loop",
+            "",
+            "Good for: Complex multi-turn workflows, research agents",
+            "Weak for: Our use case is simple linear routing",
+            "   (classify → analyze → generate → respond)",
+            "   graph overhead adds complexity without benefit",
+        ], RGBColor(0x94, 0xA3, 0xB8), "Over-engineered for simple linear pipelines"),
+    ]
+
+    card_w = Inches(4.0)
+    card_h = Inches(4.8)
+    gap = Inches(0.2)
+    x_start = (SLIDE_WIDTH - 3 * card_w - 2 * gap) / 2
+
+    for i, (title, bullets, color, tagline) in enumerate(comparisons):
+        x = x_start + i * (card_w + gap)
+        y_card = Inches(1.0)
+
+        # Colored top bar
+        bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, x, y_card, card_w, Pt(6))
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = color
+        bar.line.fill.background()
+
+        # Card body
+        card = add_rounded_rect(slide, x, y_card + Pt(3), card_w, card_h, BG_COLOR, color)
+
+        # Title
+        add_text_box(slide, x + Inches(0.1), y_card + Inches(0.15), card_w - Inches(0.2), Inches(0.35),
+                     title, Pt(14), color if color != RGBColor(0x94, 0xA3, 0xB8) else TITLE_COLOR, True, PP_ALIGN.CENTER)
+
+        # Separator line
+        sep = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE,
+                                      x + Inches(0.3), y_card + Inches(0.5), card_w - Inches(0.6), Pt(1))
+        sep.fill.solid()
+        sep.fill.fore_color.rgb = color
+        sep.line.fill.background()
+
+        # Bullet text
+        bullet_text = "\n".join(bullets)
+        add_text_box(slide, x + Inches(0.1), y_card + Inches(0.6), card_w - Inches(0.2), Inches(3.2),
+                     bullet_text, Pt(10), TEXT_COLOR, False, PP_ALIGN.LEFT)
+
+        # Bottom tagline
+        box = add_rounded_rect(slide, x + Inches(0.1), y_card + Inches(3.9), card_w - Inches(0.2), Inches(0.6),
+                               LIGHT_GREY)
+        add_text_box(slide, x + Inches(0.15), y_card + Inches(4.0), card_w - Inches(0.3), Inches(0.4),
+                     tagline, Pt(10), color if color != RGBColor(0x94, 0xA3, 0xB8) else TEXT_COLOR, True, PP_ALIGN.CENTER)
+
+    add_notes(slide,
+        "SPEAKER: Dongyuan | 4:00–4:45\n"
+        "This slide defends a key design decision: why plain Python over LangChain / LangGraph.\n"
+        "StudyMind: emphasise 'full visibility, no magic' — professors value transparency.\n"
+        "LangChain: pre-built wrappers hide routing; string-based prompts lack type safety.\n"
+        "LangGraph: graph overhead for simple linear routing = unnecessary complexity.\n"
+        "Key course concept: framework selection trade-offs — not every problem needs a framework.\n"
+        "Transition: 'Now the Scheduler — the component that decides what you study and when.'")
+
+    # ── Slide 6: Scheduler ──────────────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide)
 
@@ -342,7 +430,7 @@ def create_presentation():
                  Pt(13), TEXT_COLOR, False, PP_ALIGN.CENTER)
 
     add_notes(slide,
-        "SPEAKER: Dongyuan | 4:00–5:15\n"
+        "SPEAKER: Dongyuan | 4:45–6:00\n"
         "Point to the Ebbinghaus timeline: +1, +3, +7, +30 days.\n"
         "Key selling point: no LLM call = sub-millisecond, fully testable, reproducible.\n"
         "Exam-aware features: deadline check (< 7 days) and RECAP session.\n"
@@ -350,7 +438,7 @@ def create_presentation():
         "Key course concept: deterministic vs. stochastic scheduling trade-off.\n"
         "Transition: 'The Progress Tracker completes the trio — and it also needs zero LLM calls.'")
 
-    # ── Slide 6: Progress Tracker ─────────────────────────────────────────
+    # ── Slide 7: Progress Tracker ─────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide, BG_ALT)
 
@@ -382,14 +470,14 @@ def create_presentation():
                  Pt(15), TITLE_COLOR, True, PP_ALIGN.CENTER)
 
     add_notes(slide,
-        "SPEAKER: Dongyuan | 5:15–5:45\n"
+        "SPEAKER: Dongyuan | 6:00–6:30\n"
         "Emphasise: zero LLM calls, all metrics from SessionState.\n"
         "Weak Areas flag is crucial — feeds back into the Scheduler for accelerated scheduling.\n"
         "This closes the loop: track → detect weak → schedule more → track again.\n"
         "Key course concept: feedback loop in learning systems.\n"
         "Transition: 'Now Andrin will walk you through the Analyzer and our RAG pipeline.'")
 
-    # ── Slide 7: Analyzer + RAG Pipeline ─────────────────────────────────
+    # ── Slide 8: Analyzer + RAG Pipeline ─────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide, BG_ALT)
 
@@ -453,7 +541,7 @@ def create_presentation():
                  Pt(12), TEXT_COLOR)
 
     add_notes(slide,
-        "SPEAKER: Andrin | 5:45–7:15\n"
+        "SPEAKER: Andrin | 6:30–8:00\n"
         "Walk through the 6-stage pipeline left to right.\n"
         "Query preprocessing: explain the three strategies (specific, broad, follow-up).\n"
         "Hybrid retrieval: BM25 + vector → RRF. Cross-encoder reranking.\n"
@@ -462,7 +550,7 @@ def create_presentation():
         "Key course concept: Retrieval-Augmented Generation with hybrid retrieval.\n"
         "Transition: 'Once the Analyzer has structured the context, the Generator produces learning artefacts.'")
 
-    # ── Slide 8: Generator Bridge ──────────────────────────────────────────
+    # ── Slide 9: Generator Bridge ──────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide)
 
@@ -495,14 +583,14 @@ def create_presentation():
                  Pt(14), TEXT_COLOR, False, PP_ALIGN.CENTER)
 
     add_notes(slide,
-        "SPEAKER: Andrin | 7:15–8:00\n"
+        "SPEAKER: Andrin | 8:00–8:45\n"
         "Three artefacts: mind maps, concept cards, MCQs.\n"
         "Validation is key: Mermaid regex, 5-section parser, Pydantic model.\n"
         "Retry logic: one retry at lower temperature if validation fails.\n"
         "Key course concept: LLM output validation — structural correctness before user sees anything.\n"
         "Transition: 'Robin will now show you the system in action.'")
 
-    # ── Slide 9: Live Demo (unified transition) ────────────────────────────
+    # ── Slide 10: Live Demo (unified transition) ────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide, BG_ALT)
 
@@ -534,7 +622,7 @@ def create_presentation():
         x += Inches(2.4)
 
     add_notes(slide,
-        "SPEAKER: Robin | 8:00–11:30\n"
+        "SPEAKER: Robin | 8:45–12:15\n"
         "This is a transition slide — pause and let the audience read.\n"
         "Demo flow: onboarding → overview → mind map → concept card → schedule → progress → exam → RECAP.\n"
         "Pre-warmed: run the app before the presentation to avoid cold-start latency.\n"
@@ -542,7 +630,29 @@ def create_presentation():
         "Narrate latency: 'While the LLM thinks, let me explain what just happened.'\n"
         "Keep the demo under 3.5 minutes. Cut features if running long.")
 
-    # ── Slide 10: What We Learned ──────────────────────────────────────────
+    # ── Slide 11: Video Demo ───────────────────────────────────────────────
+    slide = prs.slides.add_slide(blank_layout)
+    set_slide_bg(slide, BG_ALT)
+
+    add_text_box(slide, Inches(1), Inches(0.4), Inches(11.333), Inches(0.8),
+                 "StudyMind in Action", HEADING_SIZE, TITLE_COLOR, True, PP_ALIGN.CENTER)
+
+    # Embed the demo video (centered, filling most of the slide)
+    video_path = "VideoDemo_StudyMind.mov"
+    video_left = Inches(1.5)
+    video_top = Inches(1.4)
+    video_width = Inches(10.333)
+    video_height = Inches(5.5)
+    slide.shapes.add_movie(video_path, video_left, video_top, video_width, video_height)
+
+    add_notes(slide,
+        "SPEAKER: Robin | 12:15–12:45\n"
+        "This slide plays the pre-recorded demo video.\n"
+        "The video shows the full user journey: onboarding → mind map → concept card → scheduler → progress tracker.\n"
+        "No live risk — the video is the fallback if the live demo failed or ran long.\n"
+        "Transition: 'That was the system in action. Let me connect what you saw back to the course.'")
+
+    # ── Slide 12: What We Learned ──────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide)
 
@@ -578,7 +688,7 @@ def create_presentation():
         y += Inches(1.05)
 
     add_notes(slide,
-        "SPEAKER: Andrin | 11:30–12:30\n"
+        "SPEAKER: Andrin | 12:45–13:30\n"
         "This slide connects every technical choice back to course concepts.\n"
         "Go through each point slowly. Professors want to see that you learned the theory.\n"
         "Agentic LLM Harness: single-purpose agents with typed contracts — this is the core pattern.\n"
@@ -588,7 +698,7 @@ def create_presentation():
         "Multi-Provider: abstraction layer — software engineering principle.\n"
         "Transition: 'Of course, no project is perfect. Let me be transparent about our limitations.'")
 
-    # ── Slide 11: Limitations ──────────────────────────────────────────────
+    # ── Slide 13: Limitations ──────────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide, BG_ALT)
 
@@ -624,7 +734,7 @@ def create_presentation():
                  Pt(15), TEXT_COLOR, False, PP_ALIGN.CENTER)
 
     add_notes(slide,
-        "SPEAKER: Semrawit | 12:30–13:30\n"
+        "SPEAKER: Semrawit | 13:30–14:15\n"
         "Be honest and confident. Professors respect teams that know their weaknesses.\n"
         "Hallucination: RAG helps but does not eliminate. Partial retrieval = plausible but wrong answers.\n"
         "Scope detection: threshold calibration is deployment-specific. Empty store rejects valid queries.\n"
@@ -633,7 +743,7 @@ def create_presentation():
         "Key phrase: 'We chose to ship a working MVP and validate the architecture first.'\n"
         "Transition: 'Here is what we would do next.'")
 
-    # ── Slide 12: Future Work ──────────────────────────────────────────────
+    # ── Slide 14: Future Work ──────────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide)
 
@@ -660,7 +770,7 @@ def create_presentation():
         y += Inches(0.85)
 
     add_notes(slide,
-        "SPEAKER: Semrawit | 13:30–14:00\n"
+        "SPEAKER: Semrawit | 14:15–14:45\n"
         "Show that you have a roadmap, not just a demo.\n"
         "SM-2/FSRS: mention that adaptive algorithms are the industry standard (Anki uses SM-2).\n"
         "User study: pre/post-test design — this is the gold standard for pedagogical claims.\n"
@@ -668,7 +778,7 @@ def create_presentation():
         "Expanded vector store: more frameworks = more courses = broader adoption.\n"
         "Transition: 'Let me bring this back to why it matters.'")
 
-    # ── Slide 13: Conclusion ───────────────────────────────────────────────
+    # ── Slide 15: Conclusion ───────────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide, BG_ALT)
 
@@ -714,7 +824,7 @@ def create_presentation():
                  Pt(20), TITLE_COLOR, True, PP_ALIGN.CENTER)
 
     add_notes(slide,
-        "SPEAKER: Semrawit | 14:00–14:45\n"
+        "SPEAKER: Semrawit | 14:45–15:30\n"
         "This is the closing arc. Walk through the three problem-solution mappings slowly.\n"
         "Pause after each row. Let the visual sink in.\n"
         "Passive studying → active recall: mind maps, cards, MCQs.\n"
@@ -724,7 +834,7 @@ def create_presentation():
         "Say it with confidence. This is the takeaway.\n"
         "Transition: 'Thank you. We would be happy to take your questions.'")
 
-    # ── Slide 14: Q&A ──────────────────────────────────────────────────────
+    # ── Slide 16: Q&A ──────────────────────────────────────────────────────
     slide = prs.slides.add_slide(blank_layout)
     set_slide_bg(slide)
 
@@ -739,7 +849,7 @@ def create_presentation():
                  "Semrawit  ·  Dongyuan  ·  Andrin  ·  Robin", SMALL_SIZE, TEXT_COLOR, False, PP_ALIGN.CENTER)
 
     add_notes(slide,
-        "SPEAKER: All | 14:45–15:00\n"
+        "SPEAKER: All | 15:30–15:45\n"
         "Smile. Make eye contact. Do not rush.\n"
         "Q&A prep: expected questions and who answers.\n"
         "- Why not SM-2? → Dongyuan: 'We prioritised determinism and testability first.'\n"
