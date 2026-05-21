@@ -1,3 +1,17 @@
+# ruff: noqa: E402
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
 """
 StudyMind — Full Pipeline Evaluation
 
@@ -30,26 +44,6 @@ Important:
   This script enforces that by defaulting the judge to OpenAI gpt-4o.
 """
 
-from __future__ import annotations
-
-import argparse
-import datetime as dt
-import json
-import os
-import re
-import sys
-from dataclasses import dataclass
-from pathlib import Path
-from statistics import mean
-from typing import Any
-
-from studymind.agents.analyzer import AnalyzerAgent
-from studymind.agents.generator import GeneratorAgent
-from studymind.agents.orchestrator import OrchestratorAgent
-from studymind.core.config import settings
-from studymind.core.schemas import ProficiencyLevel, UserIntent
-from studymind.core.session_state import SessionState
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Path bootstrap
 # ─────────────────────────────────────────────────────────────────────────────
@@ -69,6 +63,12 @@ SRC = ROOT / "src"
 os.chdir(ROOT)
 sys.path.insert(0, str(SRC))
 
+from studymind.agents.analyzer import AnalyzerAgent
+from studymind.agents.generator import GeneratorAgent
+from studymind.agents.orchestrator import OrchestratorAgent
+from studymind.core.config import settings
+from studymind.core.schemas import ProficiencyLevel, UserIntent
+from studymind.core.session_state import SessionState
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Configuration
