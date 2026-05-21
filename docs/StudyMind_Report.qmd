@@ -5,9 +5,21 @@ author: "**Authors:** Dongyuan Gao, Robin Girardin, Semrawit Haile, Andrin Kohle
 date: "**Date:** 19 May 2026"
 format:
   pdf:
+    documentclass: report
     toc: true
+    include-in-header:
+      text: |
+        \AtBeginDocument{
+          \let\oldtableofcontents\tableofcontents
+          \renewcommand{\tableofcontents}{
+            \begingroup
+            \fontsize{10pt}{12pt}\selectfont
+            \oldtableofcontents
+            \endgroup
+          }
+        }
     toc-depth: 2
-    number-sections: false
+    number-sections: true
     colorlinks: true
     geometry:
       - top=25mm
@@ -19,35 +31,38 @@ format:
     fig-pos: "H"
     keep-tex: false
 bibliography: ./references.bib
+csl: https://www.zotero.org/styles/apa
 ---
 \newpage
 
 \begin{abstract}
-StudyMind is an MVP multi-agent AI learning assistant designed to address the limitations of passive self-study for postgraduate students mastering technical software frameworks. The system coordinates four specialised agents — Analyzer, Generator, Scheduler, and Progress Tracker — under a central Orchestrator, backed by a hybrid retrieval-augmented generation (RAG) pipeline and a multi-provider large language model (LLM) client. This report describes the motivation, architecture, implementation details, evaluation outcomes, known limitations, and planned future work for the StudyMind system.
+\noindent StudyMind is an MVP multi-agent AI learning assistant designed to address the limitations of passive self-study for postgraduate students mastering technical software frameworks. The system coordinates four specialised agents — Analyzer, Generator, Scheduler, and Progress Tracker — under a central Orchestrator, backed by a hybrid retrieval-augmented generation (RAG) pipeline and a multi-provider large language model (LLM) client. This report describes the motivation, architecture, implementation details, evaluation outcomes, known limitations, and planned future work for the StudyMind system.
 \end{abstract}
 
-# 1. Introduction & Motivation
+# Introduction & Motivation
 
 Postgraduate students face a distinct set of learning challenges: balancing coursework with professional or personal commitments, returning to formal education after a break, or transitioning into an unfamiliar technical discipline. While learning material is more accessible than ever, research consistently shows that popular study habits — re-reading, highlighting, and summarising — are low-utility strategies that produce surface-level processing and weak long-term retention [@dunloskyImprovingStudentsLearning2013]. In contrast, strategies such as active recall, spaced repetition, concept mapping, and elaborative teaching, where students engage with material actively rather than passively, have demonstrated superior long-term retention outcomes [@CherryHowLearnMore].
 
 Recent advances in large language models and multi-agent architectures create an opportunity to address these challenges at the individual level [@cordova-esparzaAIPoweredEducationalAgents2025]. Multi-agent frameworks such as GenMentor demonstrate that LLM pipelines can drive goal-oriented, personalised learning experiences [@wangLLMpoweredMultiagentFramework2025]. Building on this body of work, we designed and implemented StudyMind as an MVP study companion specifically targeting postgraduate students mastering technical frameworks, with PyTorch as the primary proof-of-concept domain. This project applies several concepts from the DevOps and Large Language Models course at HSLU, including the agentic LLM harness pattern, multi-agent orchestration, retrieval-augmented generation, and LLM output validation strategies.
 
-## 1.1 Problem Statement
+## Problem Statement
 
 The core problem StudyMind addresses can be decomposed into three interrelated sub-problems. First, students tend to default to passive, low-retention study techniques such as re-reading, which require minimal cognitive effort but produce shallow encoding. Second, relevant learning materials — lecture notes, official documentation, and past exams — typically exist as fragmented, unintegrated resources rather than as a coherent, queryable knowledge base. Third, generic study tools cannot identify and reprioritise individual weak areas in real time, meaning that learners spend time reinforcing what they already know rather than addressing the gaps that most impede their progress.
 
-## 1.2 Proposed Solution
+## Proposed Solution
 
 StudyMind is an MVP AI-powered multi-agent study companion that coordinates specialised agents to transform raw course materials into interactive learning artefacts. The system ingests official framework documentation, generates exam-focused summaries calibrated to the learner's proficiency level, and engages students through mind maps, concept cards, multiple-choice questions (MCQs), and a personalised study schedule with integrated progress tracking.
 
-## 1.3 Related Work
+## Related Work
 
 AI-assisted learning systems span a wide design space. Rule-based intelligent tutoring systems such as Carnegie Learning's MATHia have demonstrated measurable learning gains in randomised controlled trials [@koedinger1997intelligent], but rely on hand-crafted knowledge representations that do not generalise across domains. More recent LLM-based systems take two broad approaches: single-agent assistants and multi-agent pipelines.
 
 Single-agent systems such as Khan Academy's Khanmigo embed a prompted LLM directly in the learning interface. They benefit from low latency and simple deployment, but a single context window must simultaneously handle intent classification, content retrieval, response generation, and session management — concerns that become increasingly difficult to isolate and evaluate as the system scales. MathGPT [@liMathGPT2024] follows a similar pattern, relying on a single model with tool calls for mathematical computation, with no explicit retrieval or spaced-repetition layer.
 
 Multi-agent architectures separate these concerns explicitly. GenMentor [@wangLLMpoweredMultiagentFramework2025], the closest prior work to StudyMind, uses an LLM pipeline with goal decomposition, knowledge tracing, and content generation agents, and reports improved engagement and task completion over a single-agent baseline in a user study of 47 participants. StudyMind extends this direction in two respects: it substitutes a hybrid RAG pipeline — BM25 combined with vector retrieval and cross-encoder reranking — for a purely generative knowledge base, and it incorporates a deterministic spaced-repetition scheduler rather than relying on the LLM to propose review timing.
-
+```{=latex}
+\clearpage
+```
 Table 1 summarises the comparison across five dimensions relevant to an educational system evaluation.
 
 | System | Architecture | Knowledge source | Personalisation | Spaced repetition | Evaluation |
@@ -62,9 +77,9 @@ Table 1 summarises the comparison across five dimensions relevant to an educatio
 
 ---
 
-# 2. Architecture & Design
+# Architecture & Design
 
-## 2.1 Multi-Agent Architecture
+## Multi-Agent Architecture
 
 StudyMind adopts the agentic LLM harness pattern introduced in the DevOps and LLMs course, in which a central Orchestrator coordinates a set of specialised sub-agents rather than attempting to encode all behaviour in a single monolithic prompt. This design separates concerns clearly: the Orchestrator is responsible for classifying user intent and routing requests, while each sub-agent focuses on a single, well-defined task with a typed input/output contract. All inter-agent communication passes through the Orchestrator, which means context distribution, agent selection, and the sequencing of downstream calls can be inspected and modified in one place. The architecture also enables each agent to be developed, tested, and replaced independently — a property that proved essential for a four-person project proceeding in parallel feature branches.
 
@@ -72,10 +87,12 @@ The system comprises five logical components. The **Orchestrator** receives stud
 
 ![StudyMind multi-agent system architecture: the Orchestrator routes user queries from the Chainlit UI to three specialised sub-agents (Analyzer, Generator, Scheduler) and one utility (Progress Tracker), backed by a multi-provider LLM client, a vector store, and a typed `SessionState`.](system_architecture.png){width=95%}
 
-## 2.2 Data Flow & Intent Routing
+## Data Flow & Intent Routing
 
 All interaction originates with a user message submitted through the Chainlit interface. The Orchestrator first attempts to classify this message against a set of predefined intents using a deterministic keyword-matching heuristic; if no keyword match is found and `ORCHESTRATOR_LLM_FALLBACK` is enabled, a secondary LLM-based classification call is made. The resolved intent then determines the downstream pipeline.
-
+```{=latex}
+\clearpage
+```
 | Intent | Description | Trigger examples |
 |---|---|---|
 | `get_overview` | Level-calibrated topic summary via Analyzer | "overview", "what is", "summarise" |
@@ -129,7 +146,7 @@ sequenceDiagram
     end
 ```
 
-## 2.3 Key Design Decisions
+## Key Design Decisions
 
 Several design decisions had a meaningful impact on system robustness and developer experience, and are worth discussing explicitly.
 
@@ -143,9 +160,9 @@ All inter-agent messages are validated Pydantic v2 models (`AnalyzerOutput`, `Or
 
 ---
 
-# 3. Implementation Details
+# Implementation Details
 
-## 3.1 Technology Stack
+## Technology Stack
 
 | Layer | Technology |
 |---|---|
@@ -162,13 +179,13 @@ All inter-agent messages are validated Pydantic v2 models (`AnalyzerOutput`, `Or
 | Linting / typing | ruff, mypy |
 | DevOps | pre-commit hooks, Makefile, GitHub Actions (placeholder) |
 
-## 3.2 Orchestrator Agent {#sec-orchestrator-agent}
+## Orchestrator Agent {#sec-orchestrator-agent}
 
 The Orchestrator is the entry point for every user interaction. On receiving a message, it first checks whether the session has completed onboarding (framework selection, proficiency level, and deadline). If not, it defers the message and initiates the onboarding flow. For onboarded sessions, it applies a two-stage intent classification: a deterministic keyword heuristic that matches common trigger phrases (e.g. "mindmap", "schedule", "quiz") at zero token cost, followed by an LLM-based fallback for messages that do not match any keyword pattern. The fallback is controlled by the `ORCHESTRATOR_LLM_FALLBACK` configuration flag and calls the LLM with a closed-set classification prompt that returns exactly one intent label.
 
 Once an intent is resolved, the Orchestrator checks whether the current session state has sufficient data to fulfil the request using `SessionState.is_ready_for_intent()`. Intents that require an initialised session (such as `generate_mindmap` or `schedule_session`) return a prompt for onboarding completion if the session is not yet ready. Exam-management intents (`register_exam`, `list_exams`, `remove_exam`) are intentionally exempt from this gate, allowing users to register exams before selecting a learning framework. After delegating to the appropriate sub-agents, the Orchestrator assembles an `OrchestratorResponse` containing the natural-language reply, any artefact payloads (mind map, concept card, MCQs, schedule), and updates the session state by calling `session.update_topics_covered()` and `session.add_conversation_turn()`.
 
-## 3.3 RAG Pipeline (AnalyzerAgent)
+## RAG Pipeline (AnalyzerAgent)
 
 The AnalyzerAgent implements a multi-stage retrieval pipeline that transforms a raw user query into a structured `AnalyzerOutput` consumed by both the Orchestrator and the Generator. The pipeline proceeds through the following stages.
 
@@ -180,7 +197,7 @@ After retrieval, if the maximum cross-encoder score falls below a configurable t
 
 The summarisation step selects one of three intent-specific user templates (`GET_OVERVIEW`, `GENERATE_MINDMAP`, `EXPLAIN_CONCEPT`) and injects a level-conditioned guidance block into the system prompt, producing calibrated output for beginners, intermediate learners, and advanced users respectively.
 
-## 3.4 GeneratorAgent
+## GeneratorAgent
 
 The GeneratorAgent produces three categories of learning artefact from the `AnalyzerOutput` delivered by the Analyzer: Mermaid mind maps, five-section concept cards, and multiple-choice question sets.
 
@@ -190,13 +207,13 @@ Concept card generation follows the same retry architecture. The LLM is instruct
 
 MCQ generation requests a bare JSON array from the LLM. The parser strips any surrounding markdown fences, parses the JSON, and validates that each element contains a `question`, a `choices` dict with exactly the keys `A`–`D`, a `correct_answer` from that set, and a non-empty `explanation`. The single-retry strategy is applied uniformly across all three artefact types, with the retry prompt appending a correction instruction and reducing temperature to increase output determinism.
 
-## 3.5 SchedulerAgent
+## SchedulerAgent
 
 The SchedulerAgent builds a personalised learning plan from the current `SessionState` without invoking an LLM. The algorithm proceeds in eight deterministic steps. First, the planning horizon is computed as the minimum of the framework deadline and the next upcoming exam date. Second, the topic universe is assembled from the framework's canonical catalog augmented with any custom topics listed in registered exams. Third, topics are partitioned into new (not yet covered and not weak), weak (recall score below $0.6$ after at least two attempts), and covered. Fourth, new topics are scheduled one per day from today, each followed by Ebbinghaus-inspired review sessions at offsets of $+1$, $+3$, $+7$, and $+30$ days. Fifth, weak topics receive accelerated review sessions anchored on today at offsets of $0$, $+2$, and $+5$ days. Sixth, for each registered exam, a RECAP session covering all exam topics is inserted on the day before the exam. Seventh, a final pre-deadline recap of the top three weak areas is added one day before the horizon. Eighth, exact duplicates are removed using a `(date, topic, activity_type)` key and the remaining sessions are sorted chronologically.
 
 All tunable parameters — review offsets, session durations, the number of weak areas to recap — are exposed through the `SchedulerConfig` dataclass so behaviour can be adjusted without code changes. The optional LLM polish path, which is wired but disabled by default, can be activated via `SchedulerConfig.enable_llm_enhanced`; failures fall back silently to the deterministic output.
 
-## 3.6 Session State & Data Models
+## Session State & Data Models
 
 `SessionState` is a JSON-serialisable Python dataclass that serves as the shared context for all agents across the lifetime of a chat session. It stores the learner profile (`framework`, `target_level`, `deadline`), a progress memory consisting of the list of covered topics and a per-topic `TopicPerformance` record (attempts, correct answers, last-attempted date), the exam registry as a list of `ExamEntry` objects, a sorted list of activity dates used for streak computation, and a rolling conversation history capped at ten turns.
 
@@ -204,7 +221,7 @@ The `TopicPerformance` dataclass exposes a `score` property (correct / attempts)
 
 All inter-agent messages are typed as Pydantic v2 models: `AnalyzerOutput`, `ConceptCard`, `MindMapOutput`, `MCQ`, `LearningPlan`, `ProgressReport`, and `OrchestratorResponse`. These models enforce schema validity at runtime, ensuring that partial or malformed LLM outputs raise a validation error at the agent boundary rather than propagating silently into downstream logic.
 
-## 3.7 DevOps and Course Concepts Applied
+## DevOps and Course Concepts Applied
 
 This section situates the tooling and workflow decisions in the context of the DevOps and LLMs course curriculum.
 
@@ -222,38 +239,49 @@ Unit tests use monkeypatched RAG stores and mocked LLM clients to achieve determ
 
 ---
 
-# 4. Results & Evaluation
+# Results & Evaluation
 
-## 4.1 System Demonstration
+## System Demonstration
 
 The system was manually validated across five representative user flows: onboarding and first query, learning artefact generation (mind map, concept card, and MCQ), study schedule generation, progress check, and exam registration. Appendix A provides the full interaction transcripts and corresponding Chainlit screenshots. Key observations from this validation are as follows. The intent router correctly classified all five flow-initiating messages without triggering the LLM fallback. The out-of-scope short-circuit activated as expected when a query outside the indexed PyTorch documentation was submitted. Mind map and concept card outputs were structurally valid on the first attempt in all five test cases; no Generator retry was required. The Scheduler correctly inserted a RECAP session for registered exam topics on the day prior to the exam date, and the Progress Tracker accurately reflected MCQ performance recorded during the session.
 
-## 4.2 Unit Test Coverage
+## Unit Test Coverage
 
 The codebase includes eight unit test modules covering all major components. Tests use monkeypatched RAG stores and mocked LLM clients, allowing the full test suite to pass in under five seconds without network access or a populated vector database.
 
-| Component | Test file | Test count | Key scenarios |
-|---|---|---|---|
-| Scheduler | `test_scheduler.py` | 17 | New-topic scheduling, Ebbinghaus reviews, weak-area acceleration, exam-eve recap, horizon clipping, duplicate collapse, markdown rendering, LLM polish fallback |
-| Progress Tracker | `test_progress.py` | 14 | Completion percentage, strong/weak classification, streak logic with grace period, recommendation branching, progress bar clamping |
-| Orchestrator | `test_orchestrator.py` | 21+ | Intent classification, routing, onboarding gating, exam CRUD, compact history storage, markdown payload validation |
-| Analyzer | `test_analyzer.py` | 8 | Specific query, out-of-scope detection, broad-query decomposition, follow-up reformulation, weak-area reinforcement, canonicalisation, intent-specific templates |
-| Generator | `test_generator.py` | 31 | Mind map happy path, retry logic, level calibration, concept card parsing, MCQ validation, code-fence stripping |
-| LLM Client | `test_llm_client.py` | — | Provider-specific unit tests |
-| Session State | `test_session_state.py` | — | Serialisation, exam registry, topic tracking |
-| Config | `test_config.py` | — | Settings validation |
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{p{2.1cm} p{2.7cm} p{1.4cm} p{8.8cm}}
+\hline
+Component & Test file & Test count & Key scenarios \\
+\hline
+Scheduler & \texttt{test\_scheduler.py} & 17 & New-topic scheduling, Ebbinghaus reviews, weak-area acceleration, exam-eve recap, horizon clipping, duplicate collapse, markdown rendering, LLM polish fallback \\
+Progress Tracker & \texttt{test\_progress.py} & 14 & Completion percentage, strong/weak classification, streak logic with grace period, recommendation branching, progress bar clamping \\
+Orchestrator & \texttt{test\_orchestrator.py} & 21+ & Intent classification, routing, onboarding gating, exam CRUD, compact history storage, markdown payload validation \\
+Analyzer & \texttt{test\_analyzer.py} & 8 & Specific query, out-of-scope detection, broad-query decomposition, follow-up reformulation, weak-area reinforcement, canonicalisation, intent-specific templates \\
+Generator & \texttt{test\_generator.py} & 31 & Mind map happy path, retry logic, level calibration, concept card parsing, MCQ validation, code-fence stripping \\
+LLM Client & \texttt{test\_llm\_client.py} & -- & Provider-specific unit tests \\
+Session State & \texttt{test\_session\_state.py} & -- & Serialisation, exam registry, topic tracking \\
+Config & \texttt{test\_config.py} & -- & Settings validation \\
+\hline
+\end{tabular}
+\caption{Overview of component-level tests and key scenarios.}
+\end{table}
 
-## 4.3 Performance Observations
+## Performance Observations
 
 Performance was measured qualitatively through manual testing rather than systematic benchmarking. The Scheduler and Progress Tracker respond in sub-millisecond time owing to their purely deterministic, in-memory computation. RAG retrieval in the Analyzer takes approximately 200–500 ms depending on the vector store size; LLM summarisation adds 1–2 seconds for cloud providers (Anthropic, Google) and 2–5 seconds for local Ollama inference. Generator artefact production takes 2–4 seconds for mind maps and 3–5 seconds for MCQ sets. The out-of-scope short-circuit eliminates the LLM summarisation call entirely for off-topic queries, yielding retrieval-only latency for those cases.
 
-## 4.4 End-to-End Integration Testing
+## End-to-End Integration Testing
 
 The end-to-end happy-path integration test (`tests/integration/test_e2e_happy_path.py`) is currently marked as skipped, pending full pipeline stabilisation. Additional testing gaps and the absence of systematic quantitative metrics are discussed in Section 5.
 
 ---
 
-# 5. Limitations
+# Limitations
 
 The StudyMind MVP was built to demonstrate architectural feasibility and pedagogical potential within a single semester. Several known limitations constrain its current applicability in production settings.
 
@@ -273,7 +301,7 @@ The StudyMind MVP was built to demonstrate architectural feasibility and pedagog
 
 ---
 
-# 6. Conclusion
+# Conclusion
 
 StudyMind set out to address three specific sub-problems in postgraduate technical self-study: the prevalence of passive, low-retention study habits; the fragmentation of learning materials across disparate sources; and the absence of real-time personalised feedback on individual weak areas.
 
@@ -282,7 +310,9 @@ The RAG pipeline directly addresses the second sub-problem. By ingesting officia
 The Generator and Scheduler address the first sub-problem indirectly. Mind maps, concept cards, and MCQs operationalise active recall and elaborative processing — study strategies with well-documented retention advantages over passive re-reading [@dunloskyImprovingStudentsLearning2013]. The spaced-repetition scheduler encodes the Ebbinghaus spacing effect, scheduling review sessions at intervals that decay forgetting. Whether these artefacts actually improve retention for StudyMind users is an empirical question that the current evaluation does not answer; a controlled study with pre- and post-test measures would be the necessary next step.
 
 The third sub-problem — personalised feedback — is partially addressed through weak-area detection and accelerated review scheduling. The system identifies topics where recall scores fall below a threshold and adjusts both retrieval behaviour (additional reinforcement chunks) and scheduling (compressed review intervals). The mechanism is functional but rudimentary: it does not distinguish between topics that are weak due to insufficient exposure and those that are weak despite repeated study, a distinction that adaptive knowledge-tracing models handle explicitly.
-
+```{=latex}
+\clearpage
+```
 In summary, StudyMind demonstrates architectural feasibility for a multi-agent study companion and provides a principled foundation for each of the three target sub-problems. The most important directions for future work are empirical validation — replacing the LLM-generated retrieval benchmark with human relevance judgments and conducting a user study to measure knowledge retention — and algorithmic improvement of the spaced-repetition component through SM-2 or FSRS. These two directions would transform the current MVP into a system whose pedagogical claims are evidence-based rather than architecturally motivated.
 
 ---
