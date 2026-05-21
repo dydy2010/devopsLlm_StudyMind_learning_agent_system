@@ -805,13 +805,68 @@ def run_evaluation(sections: list[str]) -> None:
             "Structural output validation is robust for successfully generated artefacts.",
         ),
     ]
-
+    # metric summary
     markdown_table = _markdown_summary_table(markdown_rows)
 
     print(f"\n{'=' * _W}")
     print("MARKDOWN TABLE FOR REPORT")
     print(f"{'=' * _W}")
     print(markdown_table)
+    print(markdown_table)
+
+    summary_rows = [
+        (
+            "1",
+            "End-to-end task success",
+            f"{bool_rate(task_success_values):.1%}",
+            f"{sum(task_success_values)}/{len(task_success_values)} cases produced an artefact",
+        ),
+        (
+            "2",
+            "Intent classification",
+            f"{bool_rate(intent_values):.1%}",
+            f"{sum(intent_values)}/{len(intent_values)} queries correctly routed",
+        ),
+        (
+            "3a",
+            "In-scope detection",
+            f"{bool_rate(scope_values):.1%}",
+            f"{sum(scope_values)}/{len(scope_values)} scope flags correct",
+        ),
+        (
+            "3b",
+            "Context keyword-hit proxy",
+            f"{bool_rate(keyword_values):.1%}",
+            f"{sum(keyword_values)}/{len(keyword_values)} contexts contain expected keywords",
+        ),
+        (
+            "4",
+            "Faithfulness (LLM judge, /5)",
+            f"{faith_avg:.2f}" if faith_avg is not None else "not run",
+            "avg faithfulness score" if faith_avg is not None else "run with 'judge' section",
+        ),
+        (
+            "5",
+            "Artefact validity rate",
+            f"{struct_avg:.1%}" if struct_avg is not None else "not run",
+            "structural checks pass rate"
+            if struct_avg is not None
+            else "run with 'structural' section",
+        ),
+    ]
+
+    col = (4, 30, 10, 42)
+    sep = f"  {'─' * col[0]}  {'─' * col[1]}  {'─' * col[2]}  {'─' * col[3]}"
+
+    print(f"\n{'=' * _W}")
+    print("SUMMARY — Top 5 pipeline metrics")
+    print(f"{'=' * _W}")
+    print(f"  {'#':<{col[0]}}  {'Metric':<{col[1]}}  {'Score':>{col[2]}}  {'Notes':<{col[3]}}")
+    print(sep)
+    for num, metric, score, notes in summary_rows:
+        print(f"  {num:<{col[0]}}  {metric:<{col[1]}}  {score:>{col[2]}}  {notes:<{col[3]}}")
+    print(sep)
+    print("\nDone.")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
