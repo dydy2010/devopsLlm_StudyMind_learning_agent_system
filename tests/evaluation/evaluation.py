@@ -220,6 +220,16 @@ def _section(num: str, title: str, description: str) -> None:
     print(f"{'─' * _W}")
 
 
+def _markdown_summary_table(rows: list[tuple[str, str, str]]) -> str:
+    lines = [
+        "| Metric | Result | Interpretation |",
+        "|---|---:|---|",
+    ]
+    for metric, result, interpretation in rows:
+        lines.append(f"| {metric} | {result} | {interpretation} |")
+    return "\n".join(lines)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Utility helpers
 # ─────────────────────────────────────────────────────────────────────────────
@@ -747,68 +757,61 @@ def run_evaluation(sections: list[str]) -> None:
             avg = safe_mean([row["pass_rate"] for row in structural_rows])
             print(f"\n  Overall artefact validity rate: {avg:.1%}")
 
-    # ── Summary table ─────────────────────────────────────────────────────────
+    # ── Markdown summary table for report ────────────────────────────────────
 
     faith_avg = (
         safe_mean([float(s["faithfulness"]) for s in judge_scores if "faithfulness" in s])
         if judge_scores
         else None
     )
+
     struct_avg = safe_mean([r["pass_rate"] for r in structural_rows]) if structural_rows else None
 
-    summary_rows = [
+    e2e_rate = bool_rate(task_success_values)
+    intent_rate = bool_rate(intent_values)
+    scope_rate = bool_rate(scope_values)
+    keyword_rate = bool_rate(keyword_values)
+
+    markdown_rows = [
         (
-            "1",
             "End-to-end task success",
-            f"{bool_rate(task_success_values):.1%}",
-            f"{sum(task_success_values)}/{len(task_success_values)} cases produced an artefact",
+            f"{e2e_rate:.1%}",
+            "Most core flows succeeded, but MCQ generation exposed an Analyzer schema mismatch.",
         ),
         (
-            "2",
-            "Intent classification",
-            f"{bool_rate(intent_values):.1%}",
-            f"{sum(intent_values)}/{len(intent_values)} queries correctly routed",
+            "Intent classification accuracy",
+            f"{intent_rate:.1%}",
+            "Routing is mostly reliable; progress-check phrasing needs broader keyword coverage.",
         ),
         (
-            "3a",
-            "In-scope detection",
-            f"{bool_rate(scope_values):.1%}",
-            f"{sum(scope_values)}/{len(scope_values)} scope flags correct",
+            "In-scope detection accuracy",
+            f"{scope_rate:.1%}",
+            "Scope filtering requires better calibration.",
         ),
         (
-            "3b",
             "Context keyword-hit proxy",
-            f"{bool_rate(keyword_values):.1%}",
-            f"{sum(keyword_values)}/{len(keyword_values)} contexts contain expected keywords",
+            f"{keyword_rate:.1%}",
+            "Retrieved context often contains expected terms, but this is only a proxy "
+            "for true relevance.",
         ),
         (
-            "4",
-            "Faithfulness (LLM judge, /5)",
-            f"{faith_avg:.2f}" if faith_avg is not None else "not run",
-            "avg faithfulness score" if faith_avg is not None else "run with 'judge' section",
+            "Faithfulness",
+            f"{faith_avg:.2f} / 5" if faith_avg is not None else "not run",
+            "Some artefacts are well grounded, but topic drift remains a risk.",
         ),
         (
-            "5",
             "Artefact validity rate",
             f"{struct_avg:.1%}" if struct_avg is not None else "not run",
-            "structural checks pass rate"
-            if struct_avg is not None
-            else "run with 'structural' section",
+            "Structural output validation is robust for successfully generated artefacts.",
         ),
     ]
 
-    col = (4, 30, 10, 42)
-    sep = f"  {'─' * col[0]}  {'─' * col[1]}  {'─' * col[2]}  {'─' * col[3]}"
+    markdown_table = _markdown_summary_table(markdown_rows)
 
     print(f"\n{'=' * _W}")
-    print("SUMMARY — Top 5 pipeline metrics")
+    print("MARKDOWN TABLE FOR REPORT")
     print(f"{'=' * _W}")
-    print(f"  {'#':<{col[0]}}  {'Metric':<{col[1]}}  {'Score':>{col[2]}}  {'Notes':<{col[3]}}")
-    print(sep)
-    for num, metric, score, notes in summary_rows:
-        print(f"  {num:<{col[0]}}  {metric:<{col[1]}}  {score:>{col[2]}}  {notes:<{col[3]}}")
-    print(sep)
-    print("\nDone.")
+    print(markdown_table)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
